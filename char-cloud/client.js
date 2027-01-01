@@ -83,7 +83,11 @@
     var head = el('div');
     head.id = 'uouo-char-head';
     head.appendChild(el('strong', '', 'Char 收件箱'));
-    var provision = el('button', 'uouo-char-connect', '开通云端浏览器');\n    provision.type = 'button';\n    provision.addEventListener('click', startCloudProvisioning);\n    head.appendChild(provision);\n    var connect = el('button', 'uouo-char-connect', '生成采集密钥');
+    var provision = el('button', 'uouo-char-connect', '开通云端浏览器');
+    provision.type = 'button';
+    provision.addEventListener('click', startCloudProvisioning);
+    head.appendChild(provision);
+    var connect = el('button', 'uouo-char-connect', '生成采集密钥');
     connect.type = 'button';
     connect.addEventListener('click', createCollectorCredential);
     head.appendChild(connect);
