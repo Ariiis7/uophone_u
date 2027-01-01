@@ -13,15 +13,14 @@ function cors(request, env) {
     "vary": "Origin",
   };
 }
-
 async function verifyUouo(request, env) {
   const auth = request.headers.get("Authorization") || "";
   const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
   const qq = request.headers.get("X-Uouo-QQ") || "";
   const device = request.headers.get("X-Uouo-Device") || "";
-  if (!token || !/^[1-9]\\d{4,11}$/.test(qq) || !device || !env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) return null;
+  if (!token || !/^[1-9]\d{4,11}$/.test(qq) || !device || !env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) return null;
   try {
-    const response = await fetch(env.SUPABASE_URL.replace(/\\/$/, "") + "/rest/v1/rpc/uu_check", {
+    const response = await fetch(env.SUPABASE_URL.replace(/\/$/, "") + "/rest/v1/rpc/uu_check", {
       method: "POST",
       headers: { apikey: env.SUPABASE_ANON_KEY, "content-type": "application/json" },
       body: JSON.stringify({ p_qq: qq, p_token: token, p_device: device }),
@@ -32,7 +31,6 @@ async function verifyUouo(request, env) {
     return result && result.ok === true ? qq : null;
   } catch { return null; }
 }
-
 async function sha256Hex(value) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
@@ -41,19 +39,16 @@ function newCredential() {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   return "uuc_" + Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
 }
-
 async function issueCollectorCredential(request, env) {
   const qq = await verifyUouo(request, env);
   if (!qq) return json({ ok: false, error: "unauthorized" }, 401);
   if (!env.DB) return json({ ok: false, error: "storage_unavailable" }, 503);
   const token = newCredential();
   const hash = await sha256Hex(token);
-  // One active collector credential per Uouo account. Rotation revokes the previous token.
   await env.DB.prepare("INSERT INTO collector_credentials (token_hash, qq, created_at) VALUES (?, ?, datetime('now')) ON CONFLICT(qq) DO UPDATE SET token_hash=excluded.token_hash, created_at=excluded.created_at")
     .bind(hash, qq).run();
   return json({ ok: true, collector_token: token, warning: "请只在该用户自己的云端采集器密钥配置中保存；不要分享或提交到代码仓库。" });
 }
-
 async function getInbox(request, env) {
   const qq = await verifyUouo(request, env);
   if (!qq) return json({ ok: false, error: "unauthorized" }, 401);
@@ -63,15 +58,13 @@ async function getInbox(request, env) {
     .bind(qq, limit).all();
   return json({ ok: true, items: rows.results || [] });
 }
-
 async function ingest(request, env) {
   const auth = request.headers.get("Authorization") || "";
   const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
   if (!/^uuc_[a-f0-9]{64}$/.test(token) || !env.DB) return json({ ok: false, error: "unauthorized" }, 401);
   const hash = await sha256Hex(token);
   const credential = await env.DB.prepare("SELECT qq FROM collector_credentials WHERE token_hash = ? LIMIT 1").bind(hash).first();
-  if (!credential || !/^[1-9]\\d{4,11}$/.test(String(credential.qq || ""))) return json({ ok: false, error: "unauthorized" }, 401);
-
+  if (!credential || !/^[1-9]\d{4,11}$/.test(String(credential.qq || ""))) return json({ ok: false, error: "unauthorized" }, 401);
   const declaredLength = Number(request.headers.get("Content-Length") || 0);
   if (declaredLength > 65536) return json({ ok: false, error: "payload_too_large" }, 413);
   let raw;
@@ -80,9 +73,7 @@ async function ingest(request, env) {
   let body;
   try { body = JSON.parse(raw); } catch { return json({ ok: false, error: "invalid_json" }, 400); }
   if (!body || typeof body !== "object" || Array.isArray(body)) return json({ ok: false, error: "invalid_item" }, 400);
-
-  // Tenant identity is taken only from the hashed server-side credential mapping.
-  // A caller-supplied qq is ignored, so one tenant cannot redirect items to another.
+  // Never trust a QQ supplied by the collector; identity comes from the credential row.
   const qq = String(credential.qq);
   const platform = String(body.platform || "");
   const externalId = String(body.external_id || "").slice(0, 256);
@@ -96,14 +87,11 @@ async function ingest(request, env) {
   const hosts = platform === "x" ? ["x.com", "www.x.com", "twitter.com", "www.twitter.com"]
     : platform === "reddit" ? ["reddit.com", "www.reddit.com", "old.reddit.com"] : [];
   if (!["x", "reddit"].includes(platform) || !externalId || !content || parsedUrl.protocol !== "https:" ||
-      !hosts.includes(parsedUrl.hostname.toLowerCase()) || parsedUrl.username || parsedUrl.password) {
-    return json({ ok: false, error: "invalid_item" }, 400);
-  }
+      !hosts.includes(parsedUrl.hostname.toLowerCase()) || parsedUrl.username || parsedUrl.password) return json({ ok: false, error: "invalid_item" }, 400);
   await env.DB.prepare("INSERT INTO char_items (qq, platform, external_id, author, content, url, published_at, char_comment) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(qq, platform, external_id) DO UPDATE SET author=excluded.author, content=excluded.content, url=excluded.url, published_at=excluded.published_at, char_comment=excluded.char_comment")
     .bind(qq, platform, externalId, author, content, url, publishedAt, comment).run();
   return json({ ok: true });
 }
-
 async function route(request, env) {
   const headers = cors(request, env);
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
@@ -128,5 +116,4 @@ async function route(request, env) {
     return json({ ok: false, error: "server_error" }, 500, headers);
   }
 }
-
 export default { fetch: route, scheduled(controller) { console.log("Char scheduled check:", controller.cron, "no shared collector configured"); } };
