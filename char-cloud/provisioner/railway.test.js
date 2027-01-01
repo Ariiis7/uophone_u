@@ -8,6 +8,7 @@ import {
   createTenantDomain,
   deployTenantService,
   getTenantServiceInstance,
+  findTenantServiceByName,
 } from "./railway.js";
 
 const env = { RAILWAY_API_TOKEN: "test-token" };
@@ -134,4 +135,18 @@ test("service instance health lookup returns deployment state", async () => {
     } } }));
   });
   assert.equal(result.latestDeployment.status, "SUCCESS");
+});
+
+test("deterministic service lookup reconciles a create whose response was lost", async () => {
+  const result = await findTenantServiceByName(env, {
+    projectId: "p1", name: "char-tenant-abc123",
+  }, async (_url, init) => {
+    const sent = JSON.parse(init.body);
+    assert.match(sent.query, /project\(id: \$id\)/);
+    return new Response(JSON.stringify({ data: { project: { services: { edges: [
+      { node: { id: "s1", name: "other-service" } },
+      { node: { id: "s2", name: "char-tenant-abc123" } },
+    ] } } } }));
+  });
+  assert.deepEqual(result, { id: "s2", name: "char-tenant-abc123" });
 });
