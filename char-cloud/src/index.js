@@ -95,7 +95,7 @@ async function ingest(request, env) {
     : platform === "reddit"
       ? ["reddit.com", "www.reddit.com", "old.reddit.com"]
       : [];
-  if (!/^[1-9]\\d{4,11}$/.test(qq) || !["x", "reddit"].includes(platform) ||
+  if (!/^[1-9]\d{4,11}$/.test(qq) || !["x", "reddit"].includes(platform) ||
       !externalId || !content || parsedUrl.protocol !== "https:" ||
       !allowedHosts.includes(parsedUrl.hostname.toLowerCase()) || parsedUrl.username || parsedUrl.password) {
     return json({ ok: false, error: "invalid_item" }, 400);
