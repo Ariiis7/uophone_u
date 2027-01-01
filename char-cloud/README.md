@@ -35,6 +35,6 @@ The collector must send `Authorization: Bearer <CHAR_INGEST_SECRET>` to `POST /a
 ## Platform access status (2027-01-01)
 
 - X's official API is pay-per-use. Current published pricing lists Post reads at USD $0.005 per resource. Set a spending limit before enabling it.
-- Reddit's current policy requires explicit approval for API access. Reddit says it will begin removing access for apps that have not registered/responded from January 12, 2027, with remaining public API access ending in March 2027. Do not scrape Reddit or work around its access controls; wait for approved access or an explicitly permitted integration.
+- Reddit's Data API terms require use of approved access information (such as OAuth tokens), prohibit bypassing access controls, and restrict using Reddit content for AI training without rightsholder permission. Use only an access method and use case Reddit permits; do not scrape pages or evade controls.
 
 The scheduled collector remains off until valid platform credentials/approval and an AI summarization provider are configured.
