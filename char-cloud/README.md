@@ -23,7 +23,7 @@ The browser agent is deliberately separate from the Cloudflare Worker: a Worker 
 
 ## Browser agent setup
 
-See [agent/README.md](agent/README.md). In brief: each Uouo account needs its own Railway service/container, persistent volume, noVNC credentials, browser profile, and `CHAR_COLLECTOR_TOKEN`. The signed-in Uouo client obtains the token from `POST /api/collector/credential`; store it only in that account's dedicated service Variables. Never share browser profiles or tokens between users.
+See [agent/README.md](agent/README.md) for the current manual single-tenant setup. See [PROVISIONING.md](PROVISIONING.md) for the required automatic per-account provisioning architecture and acceptance tests; that control plane is not implemented yet. In brief: each Uouo account needs its own Railway service/container, persistent volume, noVNC credentials, browser profile, and `CHAR_COLLECTOR_TOKEN`. The signed-in Uouo client obtains the token from `POST /api/collector/credential`; store it only in that account's dedicated service Variables. Never share browser profiles or tokens between users.
 
 Optional AI commentary can be enabled with an OpenAI-compatible chat-completions endpoint, API key and model. Without those settings, Char forwards posts without adding a generated comment.
 
