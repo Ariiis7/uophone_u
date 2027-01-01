@@ -1,10 +1,10 @@
 FROM mcr.microsoft.com/playwright:v1.57.0-noble
 
 ENV DEBIAN_FRONTEND=noninteractive
-RUN apt-get update && apt-get install -y --no-install-recommends xvfb fluxbox x11vnc novnc websockify nginx apache2-utils && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends xvfb fluxbox x11vnc novnc websockify nginx apache2-utils gettext-base && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-COPY package.json package-lock.json* ./
+COPY package.json ./
 RUN npm install --omit=dev
 COPY . .
 
