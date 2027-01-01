@@ -1,19 +1,21 @@
 # Uouo · Char Cloud
 
-Cloud inbox and browser reader for Uouo. The system is multi-tenant by design: every Uouo account has a distinct collector credential, browser deployment/profile, social login session, inbox partition, and AI configuration.
+Cloud inbox and browser reader for Uouo. The intended system is multi-tenant: every Uouo account has a distinct collector credential, browser deployment/profile, social login session, inbox partition, and AI configuration.
 
 ## Components
 
 - **Cloudflare Worker + D1**: verifies Uouo sessions, issues per-account collector credentials, and stores inbox items under the account bound to each credential.
-- **Char browser agent**: one isolated Railway service/container and persistent volume per Uouo account. It reads visible X and Reddit feeds after the account owner signs in normally.
+- **Char browser agent**: currently packaged as a one-tenant Railway service/container with its own persistent volume. It reads visible X and Reddit feeds after that account owner signs in normally.
 - **PWA client**: reads only the authenticated Uouo account's inbox.
 
-## Worker setup
+## Worker setup and migration
 
-1. Create the D1 database and apply `schema.sql`.
-2. Set `SUPABASE_URL`, `SUPABASE_ANON_KEY` (the same publishable key used by the PWA, never a service-role key), and exact `ALLOWED_ORIGIN`.
-3. Deploy the Worker.
-4. Do not configure or use a shared `CHAR_INGEST_SECRET`. Collector ingestion uses per-account credentials.
+1. Create the D1 database and apply the original `schema.sql` when setting up a new database.
+2. For an existing deployment, apply `migrations/0002_collector_credentials.sql` before deploying the updated Worker:
+   `npx wrangler d1 execute uouo-char --remote --file=./migrations/0002_collector_credentials.sql`.
+3. Set `SUPABASE_URL`, `SUPABASE_ANON_KEY` (the same publishable key used by the PWA, never a service-role key), and exact `ALLOWED_ORIGIN`.
+4. Deploy the Worker.
+5. Do not configure or use a shared `CHAR_INGEST_SECRET`. Collector ingestion uses per-account credentials.
 
 ## Per-account onboarding flow
 
@@ -23,7 +25,7 @@ Cloud inbox and browser reader for Uouo. The system is multi-tenant by design: e
 4. The account owner signs into X/Reddit through that service's protected noVNC browser.
 5. The agent sends content without a QQ field. The Worker derives the tenant identity from the credential mapping and writes to that tenant's inbox.
 
-A credential rotation replaces the active token for that Uouo account. Never share tokens, browser profiles, cookies, or AI context. A single shared browser container is not a multi-user deployment.
+A credential rotation replaces the active token for that Uouo account. Never share tokens, browser profiles, cookies, or AI context. The existing shared Railway browser is not a multi-user deployment and must remain paused until the per-account isolation path is provisioned. The current repository changes establish tenant-bound ingestion; automatic per-user browser provisioning and in-app onboarding remain to be implemented before this is a turnkey public multi-user service.
 
 ## API
 
