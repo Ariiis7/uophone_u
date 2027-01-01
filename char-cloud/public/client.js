@@ -137,10 +137,45 @@
           status.textContent = '自动复制不可用，请长按上方密钥手动复制。';
         }
       });
+      var revoke = el('button', 'uouo-char-connect', '撤销采集密钥');
+      revoke.type = 'button';
+      revoke.style.marginLeft = '8px';
+      revoke.addEventListener('click', function () { revokeCollectorCredential(); });
       list.appendChild(token);
       list.appendChild(copy);
+      list.appendChild(revoke);
     } catch (error) {
       status.textContent = error && error.message ? error.message : '生成失败';
+    } finally {
+      credentialBusy = false;
+    }
+  }
+
+  async function revokeCollectorCredential() {
+    if (credentialBusy) return;
+    if (!window.confirm('确定撤销当前账号的采集密钥吗？撤销后云端采集器将无法继续向收件箱发送内容。')) return;
+    credentialBusy = true;
+    status.textContent = '正在撤销采集密钥…';
+    try {
+      var auth = await credentials();
+      if (!auth) throw new Error('请先登录 Uouo 账号');
+      var response = await fetch(API + '/api/collector/revoke', {
+        method: 'POST',
+        headers: {
+          'Authorization': 'Bearer ' + auth.token,
+          'X-Uouo-QQ': auth.qq,
+          'X-Uouo-Device': auth.device
+        },
+        cache: 'no-store'
+      });
+      var data = await response.json();
+      if (!response.ok || !data || data.ok !== true) {
+        throw new Error(response.status === 401 ? '账号验证失败，请重新登录' : '撤销失败，请稍后重试');
+      }
+      list.replaceChildren();
+      status.textContent = '采集密钥已撤销。原云端采集器现在无法再向此账号写入内容。';
+    } catch (error) {
+      status.textContent = error && error.message ? error.message : '撤销失败';
     } finally {
       credentialBusy = false;
     }
