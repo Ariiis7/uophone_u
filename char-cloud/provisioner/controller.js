@@ -69,7 +69,8 @@ function publicState(row, browserUrl) {
 }
 
 export async function startTenantProvisioning(qq, env) {
-  const cfg = config(env);
+  let cfg;
+  try { cfg = config(env); } catch { return json({ ok: false, error: "provisioning_not_configured" }, 503); }
   if (!env.DB) return json({ ok: false, error: "storage_unavailable" }, 503);
 
   await env.DB.prepare(
