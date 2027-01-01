@@ -178,3 +178,39 @@ test("inbox fails closed when Supabase rejects the Uouo session", async () => {
     globalThis.fetch = originalFetch;
   }
 });
+
+test("inbox fails closed when Supabase is unreachable", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("network unavailable"); };
+  try {
+    const response = await worker.fetch(new Request("https://worker.example/api/inbox", {
+      headers: {
+        Authorization: "Bearer account-token",
+        "X-Uouo-QQ": "123456",
+        "X-Uouo-Device": "device-1",
+      },
+    }), env);
+    assert.equal(response.status, 401);
+    assert.deepEqual(await response.json(), { ok: false, error: "unauthorized" });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("inbox fails closed when Supabase returns malformed JSON", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("not-json", { status: 200 });
+  try {
+    const response = await worker.fetch(new Request("https://worker.example/api/inbox", {
+      headers: {
+        Authorization: "Bearer account-token",
+        "X-Uouo-QQ": "123456",
+        "X-Uouo-Device": "device-1",
+      },
+    }), env);
+    assert.equal(response.status, 401);
+    assert.deepEqual(await response.json(), { ok: false, error: "unauthorized" });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
