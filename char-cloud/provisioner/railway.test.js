@@ -9,6 +9,7 @@ import {
   deployTenantService,
   getTenantServiceInstance,
   findTenantServiceByName,
+  findTenantDomain,
 } from "./railway.js";
 
 const env = { RAILWAY_API_TOKEN: "test-token" };
@@ -149,4 +150,18 @@ test("deterministic service lookup reconciles a create whose response was lost",
     ] } } } }));
   });
   assert.deepEqual(result, { id: "s2", name: "char-tenant-abc123" });
+});
+
+test("domain lookup reconciles an existing browser endpoint for the tenant service", async () => {
+  const result = await findTenantDomain(env, {
+    projectId: "p1", serviceId: "s1", environmentId: "e1", targetPort: 8080,
+  }, async (_url, init) => {
+    const sent = JSON.parse(init.body);
+    assert.match(sent.query, /domains\(/);
+    return new Response(JSON.stringify({ data: { domains: { serviceDomains: [
+      { id: "d0", domain: "other.up.railway.app", targetPort: 3000 },
+      { id: "d1", domain: "browser.up.railway.app", targetPort: 8080 },
+    ] } } }));
+  });
+  assert.deepEqual(result, { id: "d1", domain: "browser.up.railway.app" });
 });
