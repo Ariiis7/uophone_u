@@ -236,6 +236,55 @@ test("reissuing a collector credential invalidates the previous token", async ()
   }
 });
 
+test("collector credential revocation only deletes the verified account mapping", async () => {
+  const originalFetch = globalThis.fetch;
+  let deletedFor = null;
+  globalThis.fetch = async () => new Response(JSON.stringify({ ok: true }), { status: 200 });
+  const testEnv = {
+    ...env,
+    DB: { prepare(sql) {
+      assert.match(sql, /DELETE FROM collector_credentials WHERE qq = \?/);
+      return { bind(qq) {
+        deletedFor = qq;
+        return { run: async () => ({ success: true }) };
+      } };
+    } },
+  };
+  try {
+    const response = await worker.fetch(new Request("https://worker.example/api/collector/revoke", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer account-token",
+        "X-Uouo-QQ": "123456",
+        "X-Uouo-Device": "device-1",
+      },
+    }), testEnv);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: true, revoked: true });
+    assert.equal(deletedFor, "123456");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("collector credential revocation rejects an invalid Uouo session", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("{}", { status: 401 });
+  try {
+    const response = await worker.fetch(new Request("https://worker.example/api/collector/revoke", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer invalid-token",
+        "X-Uouo-QQ": "123456",
+        "X-Uouo-Device": "device-1",
+      },
+    }), env);
+    assert.equal(response.status, 401);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("inbox verifies the Uouo session before returning that account's items", async () => {
   const originalFetch = globalThis.fetch;
   let rpcRequest;
