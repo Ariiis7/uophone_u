@@ -122,7 +122,11 @@ export async function createTenantDomain(env, { serviceId, environmentId, target
   const input = {
     serviceId: requiredString(serviceId, "serviceId"),
     environmentId: requiredString(environmentId, "environmentId"),
+    targetPort,
   };
+  if (!Number.isInteger(targetPort) || targetPort < 1 || targetPort > 65535) {
+    throw new TypeError("targetPort must be a valid TCP port");
+  }
   const data = await railwayGraphql(
     env,
     "mutation CreateTenantDomain($input: ServiceDomainCreateInput!) { serviceDomainCreate(input: $input) { id domain } }",
@@ -131,16 +135,6 @@ export async function createTenantDomain(env, { serviceId, environmentId, target
   );
   const domain = data?.serviceDomainCreate;
   if (!domain?.id || !domain?.domain) throw new Error("Railway did not return a service domain");
-  // Railway's ServiceDomainCreateInput accepts targetPort as an optional field.
-  // The default port is 8080 for the current browser agent.
-  if (targetPort !== 8080) {
-    await railwayGraphql(
-      env,
-      "mutation UpdateTenantDomain($id: String!, $environmentId: String!, $targetPort: Int) { serviceDomainUpdate(id: $id, environmentId: $environmentId, targetPort: $targetPort) }",
-      { id: domain.id, environmentId, targetPort },
-      fetchImpl,
-    );
-  }
   return { id: domain.id, domain: domain.domain };
 }
 
