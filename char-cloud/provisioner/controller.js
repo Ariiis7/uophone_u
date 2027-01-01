@@ -7,6 +7,7 @@ import {
   deployTenantService,
   getTenantServiceInstance,
   findTenantServiceByName,
+  findTenantDomain,
 } from "./railway.js";
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
@@ -144,7 +145,10 @@ export async function startTenantProvisioning(qq, env) {
 
     let domain = current.domain;
     if (!domain) {
-      const created = await createTenantDomain(env, {
+      const existingDomain = await findTenantDomain(env, {
+        projectId: cfg.projectId, serviceId: current.service_id, environmentId: cfg.environmentId, targetPort: 8080,
+      });
+      const created = existingDomain || await createTenantDomain(env, {
         serviceId: current.service_id, environmentId: cfg.environmentId, targetPort: 8080,
       });
       domain = created.domain;
