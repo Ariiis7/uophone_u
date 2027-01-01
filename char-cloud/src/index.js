@@ -107,7 +107,7 @@ async function ingest(request, env) {
   const credential = await env.DB.prepare(
     "SELECT qq FROM collector_credentials WHERE token_hash = ? LIMIT 1"
   ).bind(tokenHash).first();
-  if (!credential || !/^[1-9]\\d{4,11}$/.test(String(credential.qq || ""))) {
+  if (!credential || !/^[1-9]\d{4,11}$/.test(String(credential.qq || ""))) {
     return json({ ok: false, error: "unauthorized" }, 401);
   }
 
