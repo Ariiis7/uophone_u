@@ -2,7 +2,7 @@
 
 ## Status
 
-**Design contract only — not yet implemented or connected to Railway.** The current collector credential API is account-scoped, but browser service creation, secure social login onboarding, and automatic teardown are not live. Do not advertise the current release as automatic multi-user provisioning.
+**Partially implemented — adapter only.** `provisioner/railway.js` now contains a tested, server-side Railway GraphQL adapter for creating a service, attaching a volume, applying service-scoped variables, and updating service settings. It is not yet an authenticated tenant control plane: browser service orchestration, idempotency persistence, secure social-login onboarding, health verification, and automatic teardown are not live. The adapter is deliberately not exposed through the public PWA. Do not advertise the current release as automatic multi-user provisioning.
 
 ## Required topology
 
@@ -50,7 +50,7 @@ Use explicit states: `requested`, `provisioning`, `awaiting_social_login`, `read
 
 The provisioner needs a dedicated Railway workspace token with the narrowest available scope. It must be stored only as a server-side secret in the control plane, never in Git, the PWA, a browser agent, D1, logs, or chat. Prefer a separate Railway project/workspace for production tenants rather than mixing tenant resources with the development browser.
 
-The Railway public API can create services, attach volumes, and set service variables, but this repository does not yet contain a provisioner or a Railway API token. Do not substitute a global QQ or shared browser service for this missing control plane.
+The Railway public API is GraphQL at `https://backboard.railway.com/graphql/v2`. The adapter uses documented `serviceCreate`, `volumeCreate`, `variableCollectionUpsert`, and `serviceInstanceUpdate` operations. It checks GraphQL errors even when HTTP returns 200, scopes variable writes to one service, uses `skipDeploys: true`, and never sets `replace: true`. The repository contains the API adapter but not yet the authenticated orchestration controller or a Railway API token. Do not substitute a global QQ or shared browser service for this missing control plane.
 
 ## Minimum acceptance tests
 
@@ -65,3 +65,15 @@ The Railway public API can create services, attach volumes, and set service vari
 ## Current user-facing boundary
 
 Until the control plane and these tests exist, the UI must describe credential generation as a preparation step only. Manual one-service-per-account deployment is not an automatic onboarding flow.
+
+
+## Adapter implementation boundary
+
+`provisioner/railway.js` is a low-level server-side adapter only. It accepts explicit project, environment, service, repository, and branch identifiers from its caller; it does not decide tenant identity, expose an HTTP route, or persist tenant ownership. Its functions must only be called by a future trusted control plane after identity verification and tenant-to-resource ownership checks. Tests use a mocked GraphQL endpoint and do not create real Railway resources.
+
+Official API references:
+
+- [Railway Public API](https://docs.railway.com/integrations/api)
+- [Manage Services](https://docs.railway.com/integrations/api/manage-services)
+- [Manage Volumes](https://docs.railway.com/integrations/api/manage-volumes)
+- [Manage Variables](https://docs.railway.com/integrations/api/manage-variables)
