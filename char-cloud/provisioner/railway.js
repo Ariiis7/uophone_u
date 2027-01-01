@@ -175,3 +175,20 @@ export async function findTenantServiceByName(env, { projectId, name }, fetchImp
   if (matches.length > 1) throw new Error("Multiple Railway services match the tenant's deterministic service name");
   return matches[0] ? { id: matches[0].id, name: matches[0].name } : null;
 }
+
+
+export async function findTenantDomain(env, { projectId, serviceId, environmentId, targetPort = 8080 }, fetchImpl = fetch) {
+  const data = await railwayGraphql(
+    env,
+    "query FindTenantDomains($projectId: String!, $environmentId: String!, $serviceId: String!) { domains(projectId: $projectId, environmentId: $environmentId, serviceId: $serviceId) { serviceDomains { id domain targetPort } } }",
+    {
+      projectId: requiredString(projectId, "projectId"),
+      environmentId: requiredString(environmentId, "environmentId"),
+      serviceId: requiredString(serviceId, "serviceId"),
+    },
+    fetchImpl,
+  );
+  const matches = (data?.domains?.serviceDomains || []).filter((domain) => domain.targetPort === targetPort);
+  if (matches.length > 1) throw new Error("Multiple Railway domains match this tenant browser port");
+  return matches[0] ? { id: matches[0].id, domain: matches[0].domain } : null;
+}
