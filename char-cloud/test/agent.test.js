@@ -4,7 +4,7 @@ import { extractXPosts, extractRedditPosts } from "../agent/readers.js";
 
 test("X reader accepts only canonical X status URLs and normalizes text", () => {
   const posts = extractXPosts([
-    { url: "https://x.com/example/status/123", author: "@example", content: " hello\\n world " },
+    { url: "https://x.com/example/status/123", author: "@example", content: " hello\n world " },
     { url: "https://evil.example/status/456", content: "not allowed" },
     { url: "https://x.com/example", content: "no status id" },
   ]);
