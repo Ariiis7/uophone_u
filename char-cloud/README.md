@@ -33,7 +33,7 @@ The Worker verifies these values by calling the existing `uu_check` RPC with the
 
 The browser client source is in `char-cloud/client.js` and is published as a Worker static asset at `/client.js` from `char-cloud/public/client.js`. It reads the existing `uouo_acc` and `uouo_dev` records from localStorage/IndexedDB, then renders a small Char inbox and calls this Worker. It does not persist the account token separately. Once the Worker has redeployed with static assets, the PWA can load it with `<script src="https://uouo-cloud.nyaniii7.workers.dev/client.js"></script>` immediately before `</body>`. This one-line PWA edit is intentionally left for the owner to make in the encrypted source file.
 
-The collector must send `Authorization: Bearer <CHAR_INGEST_SECRET>` to `POST /api/items`. Never put this collector secret in the PWA or commit it to Git.
+The collector must send `Authorization: Bearer <CHAR_INGEST_SECRET>` to `POST /api/items`. Never put this collector secret in the PWA or commit it to Git. The endpoint accepts HTTPS links only from `x.com`/`twitter.com` for X items and `reddit.com` for Reddit items, and limits each JSON request to 64 KiB. Content and comment fields are truncated to safe display lengths.
 
 ## Platform access status (2027-01-01)
 
