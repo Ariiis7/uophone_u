@@ -1,3 +1,5 @@
+import { startTenantProvisioning, getTenantProvisioning } from "../provisioner/controller.js";
+
 const json = (data, status = 200, headers = {}) =>
   new Response(JSON.stringify(data), {
     status,
@@ -21,7 +23,7 @@ function cors(request, env) {
   };
 }
 
-async function verifyUouo(request, env) {
+export async function verifyUouo(request, env) {
   const auth = request.headers.get("Authorization") || "";
   const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
   const qq = request.headers.get("X-Uouo-QQ") || "";
@@ -176,6 +178,20 @@ async function route(request, env) {
   try {
     if (request.method === "GET" && url.pathname === "/health") {
       return json({ ok: true, service: "uouo-char-cloud" }, 200, headers);
+    }
+    if (request.method === "POST" && url.pathname === "/api/provisioning/start") {
+      const qq = await verifyUouo(request, env);
+      if (!qq) return json({ ok: false, error: "unauthorized" }, 401, headers);
+      const response = await startTenantProvisioning(qq, env);
+      const payload = await response.json();
+      return json(payload, response.status, headers);
+    }
+    if (request.method === "GET" && url.pathname === "/api/provisioning/status") {
+      const qq = await verifyUouo(request, env);
+      if (!qq) return json({ ok: false, error: "unauthorized" }, 401, headers);
+      const response = await getTenantProvisioning(qq, env);
+      const payload = await response.json();
+      return json(payload, response.status, headers);
     }
     if (request.method === "GET" && url.pathname === "/api/inbox") {
       const response = await getInbox(request, env);
