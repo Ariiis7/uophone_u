@@ -55,6 +55,8 @@
       '#uouo-char-card{width:min(100%,520px);max-height:82vh;overflow:auto;background:var(--sheet,#fff);color:var(--ink,#222);border-radius:24px;padding:18px;box-sizing:border-box;box-shadow:0 12px 48px #0003}',
       '#uouo-char-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}',
       '#uouo-char-head strong{font:600 18px system-ui}',
+      '.uouo-char-connect{border:0;border-radius:999px;padding:8px 11px;background:var(--fill,#eee);color:inherit;font:600 11px system-ui}',
+      '.uouo-char-token{margin:10px 0;padding:10px;border-radius:10px;background:var(--fill,#f2f2f2);font:12px/1.5 ui-monospace,monospace;overflow-wrap:anywhere;user-select:all}',
       '#uouo-char-close{border:0;background:var(--fill,#eee);color:inherit;border-radius:50%;width:34px;height:34px;font-size:20px}',
       '.uouo-char-item{padding:14px 0;border-top:1px solid var(--line,#ddd)}',
       '.uouo-char-meta{font:11px system-ui;color:var(--sub,#888);margin-bottom:7px}',
@@ -81,6 +83,10 @@
     var head = el('div');
     head.id = 'uouo-char-head';
     head.appendChild(el('strong', '', 'Char 收件箱'));
+    var connect = el('button', 'uouo-char-connect', '生成采集密钥');
+    connect.type = 'button';
+    connect.addEventListener('click', createCollectorCredential);
+    head.appendChild(connect);
     var close = el('button', '', '×');
     close.id = 'uouo-char-close';
     close.type = 'button';
@@ -97,6 +103,49 @@
     document.body.appendChild(panel);
     loadItems();
   }
+  async function createCollectorCredential() {
+    if (credentialBusy) return;
+    if (!window.confirm('将为当前 Uouo 账号生成独立采集密钥。若之前生成过，旧密钥会立即失效。继续吗？')) return;
+    credentialBusy = true;
+    status.textContent = '正在生成当前账号的采集密钥…';
+    list.replaceChildren();
+    try {
+      var auth = await credentials();
+      if (!auth) throw new Error('请先登录 Uouo 账号');
+      var response = await fetch(API + '/api/collector/credential', {
+        method: 'POST',
+        headers: {
+          'Authorization': 'Bearer ' + auth.token,
+          'X-Uouo-QQ': auth.qq,
+          'X-Uouo-Device': auth.device
+        },
+        cache: 'no-store'
+      });
+      var data = await response.json();
+      if (!response.ok || !data || data.ok !== true || !data.collector_token) {
+        throw new Error(response.status === 401 ? '账号验证失败，请重新登录' : '暂时无法生成采集密钥');
+      }
+      status.textContent = '密钥只显示这一次。请只填入当前账号独立的云端采集器服务，不要发给其他人。';
+      var token = el('div', 'uouo-char-token', data.collector_token);
+      var copy = el('button', 'uouo-char-connect', '复制密钥');
+      copy.type = 'button';
+      copy.addEventListener('click', async function () {
+        try {
+          await navigator.clipboard.writeText(data.collector_token);
+          copy.textContent = '已复制';
+        } catch (_) {
+          status.textContent = '自动复制不可用，请长按上方密钥手动复制。';
+        }
+      });
+      list.appendChild(token);
+      list.appendChild(copy);
+    } catch (error) {
+      status.textContent = error && error.message ? error.message : '生成失败';
+    } finally {
+      credentialBusy = false;
+    }
+  }
+
   async function loadItems() {
     if (busy) return;
     busy = true;
