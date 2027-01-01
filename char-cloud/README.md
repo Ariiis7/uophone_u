@@ -31,7 +31,7 @@ The inbox endpoint expects these headers from the logged-in Uouo app:
 
 The Worker verifies these values by calling the existing `uu_check` RPC with the same `p_qq`, `p_token`, and `p_device` values used by the PWA. The publishable key is sent only as the Supabase `apikey` header, matching the current PWA client; it is not treated as a user access token. It does not accept the QQ number alone as identity.
 
-The PWA is not yet wired to call this Worker. The API is therefore a backend foundation, not a live in-app inbox. When the UI is integrated, it must send the stored account token and device ID in the headers above and render the returned `items` array.
+The browser client is prepared in `char-cloud/client.js`. It reads the existing `uouo_acc` and `uouo_dev` records from localStorage/IndexedDB, then renders a small Char inbox and calls this Worker. It does not persist the account token separately. The client still needs to be loaded by the PWA page before the inbox appears; the current 5.5 MB monolithic `index.html` could not be safely updated through the available GitHub file editor, so the client is not yet live in the app.
 
 The collector must send `Authorization: Bearer <CHAR_INGEST_SECRET>` to `POST /api/items`. Never put this collector secret in the PWA or commit it to Git.
 
