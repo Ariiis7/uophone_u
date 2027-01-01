@@ -125,7 +125,7 @@
       if (!response.ok || !data || data.ok !== true || !data.collector_token) {
         throw new Error(response.status === 401 ? '账号验证失败，请重新登录' : '暂时无法生成采集密钥');
       }
-      status.textContent = '密钥只显示这一次。请只填入当前账号独立的云端采集器服务，不要发给其他人。';
+      status.textContent = '密钥只显示这一次。请只填入当前账号独立的云端采集器服务，不要发给其他人。注意：生成密钥不等于采集器已开通；目前仍需为该账号单独部署浏览器服务并在其中登录 X/Reddit，自动开通尚未完成。';
       var token = el('div', 'uouo-char-token', data.collector_token);
       var copy = el('button', 'uouo-char-connect', '复制密钥');
       copy.type = 'button';
