@@ -161,3 +161,17 @@ export async function getTenantServiceInstance(env, { serviceId, environmentId }
   if (!instance) throw new Error("Railway service instance was not found");
   return instance;
 }
+
+
+export async function findTenantServiceByName(env, { projectId, name }, fetchImpl = fetch) {
+  const data = await railwayGraphql(
+    env,
+    "query FindTenantService($id: String!) { project(id: $id) { services { edges { node { id name } } } } }",
+    { id: requiredString(projectId, "projectId") },
+    fetchImpl,
+  );
+  const nodes = data?.project?.services?.edges?.map((edge) => edge?.node).filter(Boolean) || [];
+  const matches = nodes.filter((service) => service.name === requiredString(name, "name"));
+  if (matches.length > 1) throw new Error("Multiple Railway services match the tenant's deterministic service name");
+  return matches[0] ? { id: matches[0].id, name: matches[0].name } : null;
+}
