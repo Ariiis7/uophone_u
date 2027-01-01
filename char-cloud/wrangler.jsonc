@@ -16,6 +16,6 @@
   ],
   "vars": {
     "SUPABASE_URL": "https://bvrqoxuqcahfgtgscngi.supabase.co",
-    "ALLOWED_ORIGIN": "*"
+    "ALLOWED_ORIGIN": "https://ariiis7.github.io"
   }
 }
