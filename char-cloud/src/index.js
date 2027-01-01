@@ -6,8 +6,12 @@ const json = (data, status = 200, headers = {}) =>
 
 function cors(request, env) {
   const origin = request.headers.get("Origin") || "";
-  const allowed = env.ALLOWED_ORIGIN || "*";
-  const allowOrigin = allowed === "*" || allowed === origin ? (allowed === "*" ? "*" : origin) : "null";
+  // Use an explicit origin allowlist. Never fall back to "*" in production.
+  const allowedOrigins = (env.ALLOWED_ORIGIN || "https://ariiis7.github.io")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+  const allowOrigin = allowedOrigins.includes(origin) ? origin : "null";
   return {
     "access-control-allow-origin": allowOrigin,
     "access-control-allow-methods": "GET, POST, OPTIONS",
