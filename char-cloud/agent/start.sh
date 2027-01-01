@@ -7,17 +7,14 @@ if [ "${#VNC_WEB_PASSWORD}" -lt 20 ]; then
   echo "VNC_WEB_PASSWORD must be at least 20 characters." >&2
   exit 1
 fi
-: "${UOUO_QQ:?Set UOUO_QQ in Railway Variables}"
-: "${CHAR_INGEST_SECRET:?Set CHAR_INGEST_SECRET in Railway Variables}"
-: "${CHAR_CLOUD_URL:?Set CHAR_CLOUD_URL in Railway Variables}"
 
+export PORT="${PORT:-8080}"
 mkdir -p /data /run/nginx
 chmod 700 /data
 htpasswd -Bbc /data/.web-auth "$VNC_WEB_USER" "$VNC_WEB_PASSWORD"
 chmod 600 /data/.web-auth
 
 envsubst '$PORT' < /etc/nginx/templates/default.conf.template > /etc/nginx/sites-enabled/default
-rm -f /etc/nginx/sites-enabled/default.conf 2>/dev/null || true
 
 Xvfb :99 -screen 0 1440x1000x24 -ac +extension RANDR &
 XVFB_PID=$!
@@ -36,6 +33,12 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 sleep 2
-node /app/runner.js &
-AGENT_PID=$!
-wait "$AGENT_PID"
+if [ -n "${UOUO_QQ:-}" ] && [ -n "${CHAR_INGEST_SECRET:-}" ] && [ -n "${CHAR_CLOUD_URL:-}" ]; then
+  echo "Starting Char read-only collector."
+  node /app/runner.js &
+  AGENT_PID=$!
+  wait "$AGENT_PID"
+else
+  echo "Private browser is ready. Collector is paused until UOUO_QQ and CHAR_INGEST_SECRET are configured."
+  wait "$NGINX_PID"
+fi
