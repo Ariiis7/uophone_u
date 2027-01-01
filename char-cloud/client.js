@@ -7,7 +7,7 @@
   window.__uouoCharInboxLoaded = true;
 
   var API = 'https://uouo-cloud.nyaniii7.workers.dev';
-  var button, panel, list, status, busy = false;
+  var button, panel, list, status, busy = false, credentialBusy = false;
 
   function local(key) {
     try { return localStorage.getItem(key); } catch (_) { return null; }
