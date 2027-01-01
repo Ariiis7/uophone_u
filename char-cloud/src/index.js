@@ -33,8 +33,9 @@ async function verifyUouo(request, env) {
   const response = await fetch(env.SUPABASE_URL.replace(/\/$/, "") + "/rest/v1/rpc/uu_check", {
     method: "POST",
     headers: {
+      // Match the existing Uouo client: send the publishable key as apikey.
+      // Do not treat a publishable key as a user access token.
       "apikey": env.SUPABASE_ANON_KEY,
-      "authorization": "Bearer " + env.SUPABASE_ANON_KEY,
       "content-type": "application/json",
     },
     body: JSON.stringify({ p_qq: qq, p_token: token, p_device: device }),
