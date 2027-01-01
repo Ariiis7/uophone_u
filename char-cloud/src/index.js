@@ -64,20 +64,40 @@ async function ingest(request, env) {
   const auth = request.headers.get("Authorization") || "";
   if (!secret || auth !== "Bearer " + secret) return json({ ok: false, error: "unauthorized" }, 401);
 
+  const declaredLength = Number(request.headers.get("Content-Length") || 0);
+  if (declaredLength > 65536) return json({ ok: false, error: "payload_too_large" }, 413);
+
+  let raw;
+  try { raw = await request.text(); } catch { return json({ ok: false, error: "invalid_json" }, 400); }
+  if (new TextEncoder().encode(raw).byteLength > 65536) {
+    return json({ ok: false, error: "payload_too_large" }, 413);
+  }
+
   let body;
-  try { body = await request.json(); } catch { return json({ ok: false, error: "invalid_json" }, 400); }
+  try { body = JSON.parse(raw); } catch { return json({ ok: false, error: "invalid_json" }, 400); }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return json({ ok: false, error: "invalid_item" }, 400);
+  }
 
   const qq = String(body.qq || "");
   const platform = String(body.platform || "");
-  const externalId = String(body.external_id || "");
-  const content = String(body.content || "").slice(0, 12000);
-  const url = String(body.url || "");
+  const externalId = String(body.external_id || "").slice(0, 256);
+  const content = String(body.content || "").trim().slice(0, 12000);
+  const url = String(body.url || "").slice(0, 2048);
   const author = String(body.author || "").slice(0, 200);
   const comment = String(body.char_comment || "").slice(0, 4000);
   const publishedAt = body.published_at ? String(body.published_at).slice(0, 64) : null;
 
-  if (!/^[1-9]\d{4,11}$/.test(qq) || !["x", "reddit"].includes(platform) ||
-      !externalId || !content || !/^https:\/\//i.test(url)) {
+  let parsedUrl;
+  try { parsedUrl = new URL(url); } catch { return json({ ok: false, error: "invalid_item" }, 400); }
+  const allowedHosts = platform === "x"
+    ? ["x.com", "www.x.com", "twitter.com", "www.twitter.com"]
+    : platform === "reddit"
+      ? ["reddit.com", "www.reddit.com", "old.reddit.com"]
+      : [];
+  if (!/^[1-9]\\d{4,11}$/.test(qq) || !["x", "reddit"].includes(platform) ||
+      !externalId || !content || parsedUrl.protocol !== "https:" ||
+      !allowedHosts.includes(parsedUrl.hostname.toLowerCase()) || parsedUrl.username || parsedUrl.password) {
     return json({ ok: false, error: "invalid_item" }, 400);
   }
 
