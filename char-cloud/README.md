@@ -1,48 +1,46 @@
 # Uouo · Char Cloud
 
-This folder is a separate Cloudflare Worker backend. It does not change the existing PWA UI.
+This folder contains the Uouo Cloud inbox plus a separate, Sieve-style browser reader.
 
-## What is included
+## Architecture
 
-- `GET /health`: deployment health check.
-- `GET /api/inbox`: returns inbox items after validating the existing Uouo account using the same `uu_check` Supabase RPC as the app.
-- `POST /api/items`: private ingestion endpoint for the future collector.
-- A 30-minute Cron Trigger placeholder. Collection is deliberately disabled until platform access is configured.
+- **Cloudflare Worker + D1**: authenticated Uouo inbox and private item-ingest endpoint.
+- **Char browser agent** (`agent/`): a persistent Chromium browser that reads the visible X and Reddit feeds after you sign in normally, then forwards posts to the Worker.
+- **PWA client**: reads the inbox after the existing Uouo account session is verified.
 
-## Cloudflare setup
+The browser agent is deliberately separate from the Cloudflare Worker: a Worker cannot keep an interactive signed-in browser profile. To run continuously in the cloud, the agent needs a private VM/container with persistent disk. The same agent can also run on an always-on computer.
 
-1. Create a Cloudflare account and open Workers & Pages.
-2. Create a D1 database named `uouo-char`.
-3. Replace `database_id` in `wrangler.jsonc` with the D1 database ID.
-4. Run `npx wrangler d1 execute uouo-char --remote --file=./schema.sql`.
-5. Set Worker secrets:
-   - `SUPABASE_ANON_KEY`: the existing Uouo Supabase publishable key (the same value used by the PWA as its `apikey` header). Do not use a service-role key.
-   - `CHAR_INGEST_SECRET`: a new long random secret used only by the collector.
-6. Keep `ALLOWED_ORIGIN` set to the exact PWA origin. The default in `wrangler.jsonc` is `https://ariiis7.github.io`; add another comma-separated origin only if the PWA is actually served from it.
-7. Deploy this folder as the Worker project.
+## Worker setup
+
+1. Create a Cloudflare D1 database named `uouo-char`.
+2. Set the database ID in `wrangler.jsonc`.
+3. Run `npx wrangler d1 execute uouo-char --remote --file=./schema.sql`.
+4. Set Worker secrets:
+   - `SUPABASE_ANON_KEY`: the existing Uouo Supabase publishable key (same value used by the PWA as its `apikey` header). Never use a service-role key.
+   - `CHAR_INGEST_SECRET`: a unique random secret of at least 32 bytes, used only by the browser agent.
+5. Keep `ALLOWED_ORIGIN` set to the exact PWA origin and deploy this folder.
+
+## Browser agent setup
+
+See [agent/README.md](agent/README.md). In brief: install Node.js 20+, run `npm install` and `npx playwright install chromium` inside `agent/`, copy `.env.example` to `.env`, fill in the Uouo QQ number, Worker ingest secret and Worker URL, then run `npm start`. Sign in to X and Reddit in the opened Chromium window. The browser profile is stored locally and must not be uploaded to GitHub or shared.
+
+Optional AI commentary can be enabled with an OpenAI-compatible chat-completions endpoint, API key and model. Without those settings, Char forwards posts without adding a generated comment.
 
 ## API authentication
 
-The inbox endpoint expects these headers from the logged-in Uouo app:
-
+The inbox endpoint expects:
 - `Authorization: Bearer <Uouo account token>`
 - `X-Uouo-QQ: <account QQ number>`
-- `X-Uouo-Device: <this device ID>`
+- `X-Uouo-Device: <device ID>`
 
-The Worker verifies these values by calling the existing `uu_check` RPC with the same `p_qq`, `p_token`, and `p_device` values used by the PWA. The publishable key is sent only as the Supabase `apikey` header, matching the current PWA client; it is not treated as a user access token. It does not accept the QQ number alone as identity.
+The Worker verifies the existing Uouo session through the `uu_check` Supabase RPC. The collector endpoint accepts only the separate `CHAR_INGEST_SECRET`; never put this secret in the PWA or commit it to Git.
 
-The browser client source is in `char-cloud/client.js` and is published as a Worker static asset at `/client.js` from `char-cloud/public/client.js`. It reads the existing `uouo_acc` and `uouo_dev` records from localStorage/IndexedDB, then renders a small Char inbox and calls this Worker. It does not persist the account token separately. Once the Worker has redeployed with static assets, the PWA can load it with `<script src="https://uouo-cloud.nyaniii7.workers.dev/client.js"></script>` immediately before `</body>`. This one-line PWA edit is intentionally left for the owner to make in the encrypted source file.
+## Safety and platform limits
 
-The collector must send `Authorization: Bearer <CHAR_INGEST_SECRET>` to `POST /api/items`. Never put this collector secret in the PWA or commit it to Git. The endpoint accepts HTTPS links only from `x.com`/`twitter.com` for X items and `reddit.com` for Reddit items, and limits each JSON request to 64 KiB. Content and comment fields are truncated to safe display lengths.
+The agent is read-only. It does not like, follow, repost, comment, post, or send messages. It reads visible feed cards only, stops at login walls/CAPTCHAs/human-verification pages, and does not bypass access controls or rate limits. Site markup and platform rules can change; use conservative polling and comply with current platform terms. Browser automation may be restricted by platform terms and can stop working without notice.
 
-## Platform access status (2027-01-01)
-
-- **X:** The official Recent Search API can read Posts from the last 7 days. It requires an approved developer app and Bearer Token. X currently charges USD $0.005 per Post read, so configure a strict spending limit before enabling collection. See the [Recent Search docs](https://docs.x.com/x-api/posts/search/introduction) and [pricing](https://docs.x.com/x-api/getting-started/pricing).
-- **Reddit:** Do not assume a new external Data API app can be created. Reddit closed new public Data API access requests on October 31, 2026; it begins removing access for unregistered apps on January 12, 2027, and says remaining public API access ends in March 2027. Existing apps need to be registered and follow Reddit's migration instructions. New external Data API access requires explicit approval; Devvit is primarily for apps hosted inside Reddit and is not a drop-in API credential for an external Cloudflare service. See [Reddit's app registration notice](https://developers.reddit.com/app-registration), [migration FAQ](https://developers.reddit.com/docs/guides/faq), and [access policy](https://support.reddithelp.com/hc/en-us/articles/14945211791892-Developer-Platform-Accessing-Reddit-Data).
-- **AI commentary:** No post content is sent to an AI provider until an approved provider and its credentials are explicitly configured. Do not use platform content for model training or any other use prohibited by the source platform's terms.
-
-The scheduled collector remains off until permitted platform access, the user's source/query choices, and an AI summarization provider are configured. Never scrape pages, bypass access controls, or work around platform restrictions.
+This follows the per-source reader pattern documented by the MIT-licensed [Sieve project](https://github.com/VedSoni-dev/sieve), but is a small Uouo-specific implementation rather than a copy of its code.
 
 ## Secret hygiene
 
-The collector secret must be a unique, randomly generated value of at least 32 bytes, stored only as a Cloudflare Worker secret. If a secret has ever been pasted into chat, committed, or reused elsewhere, rotate it in Cloudflare before production use. Never copy it into the PWA or repository.
+If a secret has ever been pasted into chat, committed, or reused elsewhere, rotate it before production use. Keep `.env` and `browser-profile/` private.
