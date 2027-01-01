@@ -2,7 +2,7 @@
 // These readers do not click, post, like, follow, message, or bypass login walls.
 
 const clean = (value, max = 12000) =>
-  String(value || "").replace(/\\s+/g, " ").trim().slice(0, max);
+  String(value || "").replace(/\s+/g, " ").trim().slice(0, max);
 
 export function extractXPosts(rows) {
   return rows.map((row) => {
@@ -80,7 +80,7 @@ export async function readReddit(page) {
         const body = post.innerText || "";
         const time = post.querySelector("time");
         const absolute = permalink.startsWith("http") ? permalink : new URL(permalink, location.origin).href;
-        return { url: absolute, author, content: [title, body].filter(Boolean).join("\\n"), published_at: time?.getAttribute("datetime") || "" };
+        return { url: absolute, author, content: [title, body].filter(Boolean).join("\n"), published_at: time?.getAttribute("datetime") || "" };
       }),
   }));
   if (/captcha|verify you are human|unusual traffic/i.test(state.body)) {
