@@ -187,6 +187,55 @@ test("old shared ingest secret cannot write items or choose a QQ", async () => {
   assert.equal(response.status, 401);
 });
 
+
+test("reissuing a collector credential invalidates the previous token", async () => {
+  const originalFetch = globalThis.fetch;
+  let currentHash = null;
+  globalThis.fetch = async () => new Response(JSON.stringify({ ok: true }), { status: 200 });
+  const testEnv = {
+    ...env,
+    DB: { prepare(sql) {
+      if (sql.startsWith("INSERT INTO collector_credentials")) {
+        return { bind(hash) {
+          currentHash = hash;
+          return { run: async () => ({ success: true }) };
+        } };
+      }
+      if (sql.startsWith("SELECT qq FROM collector_credentials")) {
+        return { bind(hash) {
+          return { first: async () => hash === currentHash ? ({ qq: "123456" }) : null };
+        } };
+      }
+      throw new Error("Unexpected D1 query: " + sql);
+    } },
+  };
+  async function issue() {
+    const response = await worker.fetch(new Request("https://worker.example/api/collector/credential", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer account-token",
+        "X-Uouo-QQ": "123456",
+        "X-Uouo-Device": "device-1",
+      },
+    }), testEnv);
+    assert.equal(response.status, 200);
+    return (await response.json()).collector_token;
+  }
+  try {
+    const firstToken = await issue();
+    const secondToken = await issue();
+    assert.notEqual(firstToken, secondToken);
+    const response = await worker.fetch(new Request("https://worker.example/api/items", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + firstToken, "Content-Type": "application/json" },
+      body: JSON.stringify({ platform: "x", external_id: "old", content: "old token", url: "https://x.com/a/status/1" }),
+    }), testEnv);
+    assert.equal(response.status, 401);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("inbox verifies the Uouo session before returning that account's items", async () => {
   const originalFetch = globalThis.fetch;
   let rpcRequest;
