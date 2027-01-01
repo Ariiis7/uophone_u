@@ -6,8 +6,8 @@ for (const name of required) {
   if (!process.env[name]) throw new Error("缺少环境变量 " + name);
 }
 const qq = process.env.UOUO_QQ;
-if (!/^[1-9]\\d{4,11}$/.test(qq)) throw new Error("UOUO_QQ 格式不正确");
-const api = process.env.CHAR_CLOUD_URL.replace(/\\/$/, "");
+if (!/^[1-9]\d{4,11}$/.test(qq)) throw new Error("UOUO_QQ 格式不正确");
+const api = process.env.CHAR_CLOUD_URL.replace(/\/$/, "");
 const intervalMs = Math.max(15, Number(process.env.POLL_MINUTES || 30)) * 60_000;
 const enabled = (process.env.SOURCES || "x,reddit").split(",").map((s) => s.trim().toLowerCase());
 const seen = new Set();
