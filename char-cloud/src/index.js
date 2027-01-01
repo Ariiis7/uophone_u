@@ -1,0 +1,122 @@
+const json = (data, status = 200, headers = {}) =>
+  new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", ...headers },
+  });
+
+function cors(request, env) {
+  const origin = request.headers.get("Origin") || "";
+  const allowed = env.ALLOWED_ORIGIN || "*";
+  const allowOrigin = allowed === "*" || allowed === origin ? (allowed === "*" ? "*" : origin) : "null";
+  return {
+    "access-control-allow-origin": allowOrigin,
+    "access-control-allow-methods": "GET, POST, OPTIONS",
+    "access-control-allow-headers": "authorization, content-type, x-uouo-qq, x-uouo-device",
+    "access-control-max-age": "86400",
+    "vary": "Origin",
+  };
+}
+
+async function verifyUouo(request, env) {
+  const auth = request.headers.get("Authorization") || "";
+  const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+  const qq = request.headers.get("X-Uouo-QQ") || "";
+  const device = request.headers.get("X-Uouo-Device") || "";
+
+  if (!token || !/^[1-9]\d{4,11}$/.test(qq) || !device) return null;
+  if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) return null;
+
+  const response = await fetch(env.SUPABASE_URL.replace(/\/$/, "") + "/rest/v1/rpc/uu_check", {
+    method: "POST",
+    headers: {
+      "apikey": env.SUPABASE_ANON_KEY,
+      "authorization": "Bearer " + env.SUPABASE_ANON_KEY,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ p_qq: qq, p_token: token, p_device: device }),
+  });
+
+  if (!response.ok) return null;
+  const result = await response.json();
+  return result && result.ok === true ? qq : null;
+}
+
+async function getInbox(request, env) {
+  const qq = await verifyUouo(request, env);
+  if (!qq) return json({ ok: false, error: "unauthorized" }, 401);
+
+  const url = new URL(request.url);
+  const limit = Math.max(1, Math.min(50, Number(url.searchParams.get("limit")) || 20));
+  const rows = await env.DB.prepare(
+    "SELECT id, platform, external_id, author, content, url, published_at, char_comment, created_at FROM char_items WHERE qq = ? ORDER BY created_at DESC LIMIT ?"
+  ).bind(qq, limit).all();
+
+  return json({ ok: true, items: rows.results || [] });
+}
+
+async function ingest(request, env) {
+  const secret = env.CHAR_INGEST_SECRET;
+  const auth = request.headers.get("Authorization") || "";
+  if (!secret || auth !== "Bearer " + secret) return json({ ok: false, error: "unauthorized" }, 401);
+
+  let body;
+  try { body = await request.json(); } catch { return json({ ok: false, error: "invalid_json" }, 400); }
+
+  const qq = String(body.qq || "");
+  const platform = String(body.platform || "");
+  const externalId = String(body.external_id || "");
+  const content = String(body.content || "").slice(0, 12000);
+  const url = String(body.url || "");
+  const author = String(body.author || "").slice(0, 200);
+  const comment = String(body.char_comment || "").slice(0, 4000);
+  const publishedAt = body.published_at ? String(body.published_at).slice(0, 64) : null;
+
+  if (!/^[1-9]\d{4,11}$/.test(qq) || !["x", "reddit"].includes(platform) ||
+      !externalId || !content || !/^https:\/\//i.test(url)) {
+    return json({ ok: false, error: "invalid_item" }, 400);
+  }
+
+  await env.DB.prepare(
+    "INSERT INTO char_items (qq, platform, external_id, author, content, url, published_at, char_comment) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(qq, platform, external_id) DO UPDATE SET author=excluded.author, content=excluded.content, url=excluded.url, published_at=excluded.published_at, char_comment=excluded.char_comment"
+  ).bind(qq, platform, externalId, author, content, url, publishedAt, comment).run();
+
+  return json({ ok: true });
+}
+
+async function route(request, env) {
+  const headers = cors(request, env);
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+
+  const url = new URL(request.url);
+  try {
+    if (request.method === "GET" && url.pathname === "/health") {
+      return json({ ok: true, service: "uouo-char-cloud" }, 200, headers);
+    }
+    if (request.method === "GET" && url.pathname === "/api/inbox") {
+      const response = await getInbox(request, env);
+      const payload = await response.json();
+      return json(payload, response.status, headers);
+    }
+    if (request.method === "POST" && url.pathname === "/api/items") {
+      const response = await ingest(request, env);
+      const payload = await response.json();
+      return json(payload, response.status, headers);
+    }
+    return json({ ok: false, error: "not_found" }, 404, headers);
+  } catch (error) {
+    console.error("Char API error:", error);
+    return json({ ok: false, error: "server_error" }, 500, headers);
+  }
+}
+
+export default {
+  fetch(request, env) {
+    return route(request, env);
+  },
+
+  async scheduled(controller, env, ctx) {
+    // Collection is intentionally disabled until official platform access
+    // and the user's source preferences are configured.
+    console.log("Char scheduled check:", controller.cron, "collector not configured yet");
+  },
+};
