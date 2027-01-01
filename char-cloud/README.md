@@ -1,42 +1,46 @@
 # Uouo · Char Cloud
 
-Cloud inbox and browser reader for Uouo. The intended system is multi-tenant: every Uouo account has a distinct collector credential, browser deployment/profile, social login session, inbox partition, and AI configuration.
+This folder contains the Uouo Cloud inbox plus a separate, Sieve-style browser reader. The collector identity is now bound to each Uouo account through a server-issued credential; the browser agent must be deployed with an isolated profile for one tenant.
 
-## Components
+## Architecture
 
-- **Cloudflare Worker + D1**: verifies Uouo sessions, issues per-account collector credentials, and stores inbox items under the account bound to each credential.
-- **Char browser agent**: currently packaged as a one-tenant Railway service/container with its own persistent volume. It reads visible X and Reddit feeds after that account owner signs in normally.
-- **PWA client**: reads only the authenticated Uouo account's inbox.
+- **Cloudflare Worker + D1**: authenticated Uouo inbox, per-account collector credentials, and tenant-bound item ingestion.
+- **Char browser agent** (`agent/`): a persistent Chromium browser dedicated to one Uouo account. It reads that account's visible X and Reddit feeds after normal sign-in, then forwards posts using that account's collector credential.
+- **PWA client**: reads the inbox after the existing Uouo account session is verified.
 
-## Worker setup and migration
+The browser agent is deliberately separate from the Cloudflare Worker: a Worker cannot keep an interactive signed-in browser profile. To run continuously in the cloud, the agent needs a private VM/container with persistent disk. The same agent can also run on an always-on computer.
 
-1. Create the D1 database and apply the original `schema.sql` when setting up a new database.
-2. For an existing deployment, apply `migrations/0002_collector_credentials.sql` before deploying the updated Worker:
-   `npx wrangler d1 execute uouo-char --remote --file=./migrations/0002_collector_credentials.sql`.
-3. Set `SUPABASE_URL`, `SUPABASE_ANON_KEY` (the same publishable key used by the PWA, never a service-role key), and exact `ALLOWED_ORIGIN`.
-4. Deploy the Worker.
-5. Do not configure or use a shared `CHAR_INGEST_SECRET`. Collector ingestion uses per-account credentials.
+## Worker setup
 
-## Per-account onboarding flow
+1. Create a Cloudflare D1 database named `uouo-char`.
+2. Set the database ID in `wrangler.jsonc`.
+3. For a new database, run `npx wrangler d1 execute uouo-char --remote --file=./schema.sql`. For an existing database, also apply `migrations/0002_collector_credentials.sql` before deploying the updated Worker.
+4. Set Worker secrets:
+   - `SUPABASE_ANON_KEY`: the existing Uouo Supabase publishable key (same value used by the PWA as its `apikey` header). Never use a service-role key.
+   - Do not configure `CHAR_INGEST_SECRET`; ingestion now uses per-account credentials issued by the Worker.
+5. Keep `ALLOWED_ORIGIN` set to the exact PWA origin and deploy this folder.
 
-1. The signed-in Uouo client calls `POST /api/collector/credential` with its normal Uouo bearer token, QQ header, and device header.
-2. The Worker verifies that session using the existing `uu_check` RPC, generates a random 256-bit credential, and stores only its SHA-256 hash bound to that QQ. The plaintext token is returned once.
-3. Provision one dedicated Railway service/container and volume for that account. Store the token only in that service's `CHAR_COLLECTOR_TOKEN` variable.
-4. The account owner signs into X/Reddit through that service's protected noVNC browser.
-5. The agent sends content without a QQ field. The Worker derives the tenant identity from the credential mapping and writes to that tenant's inbox.
+## Browser agent setup
 
-A credential rotation replaces the active token for that Uouo account. Never share tokens, browser profiles, cookies, or AI context. The existing shared Railway browser is not a multi-user deployment and must remain paused until the per-account isolation path is provisioned. The current repository changes establish tenant-bound ingestion; automatic per-user browser provisioning and in-app onboarding remain to be implemented before this is a turnkey public multi-user service.
+See [agent/README.md](agent/README.md). In brief: each Uouo account needs its own Railway service/container, persistent volume, noVNC credentials, browser profile, and `CHAR_COLLECTOR_TOKEN`. The signed-in Uouo client obtains the token from `POST /api/collector/credential`; store it only in that account's dedicated service Variables. Never share browser profiles or tokens between users.
 
-## API
+Optional AI commentary can be enabled with an OpenAI-compatible chat-completions endpoint, API key and model. Without those settings, Char forwards posts without adding a generated comment.
 
-- `GET /api/inbox`: requires the existing Uouo session headers and returns only that account's items.
-- `POST /api/collector/credential`: requires the existing Uouo session headers and issues/rotates that account's collector token.
-- `POST /api/items`: requires the per-account collector token; destination QQ is derived server-side and any body QQ is ignored.
+## API authentication
 
-## Platform boundaries
+The inbox endpoint expects:
+- `Authorization: Bearer <Uouo account token>`
+- `X-Uouo-QQ: <account QQ number>`
+- `X-Uouo-Device: <device ID>`
 
-Read-only visible-feed collection. No likes, follows, comments, reposts, posts, DMs, CAPTCHA bypass, login-wall bypass, or rate-limit evasion. Automation may be restricted by platform terms and can stop working without notice. Use conservative polling and comply with current rules.
+The Worker verifies the existing Uouo session through the `uu_check` Supabase RPC. `POST /api/collector/credential` verifies the existing Uouo session and issues a random per-account credential. `POST /api/items` derives the destination QQ from the credential's server-side mapping and ignores any QQ in the submitted body.
+
+## Safety and platform limits
+
+The agent is read-only. It does not like, follow, repost, comment, post, or send messages. It reads visible feed cards only, stops at login walls/CAPTCHAs/human-verification pages, and does not bypass access controls or rate limits. Site markup and platform rules can change; use conservative polling and comply with current platform terms. Browser automation may be restricted by platform terms and can stop working without notice.
+
+This follows the per-source reader pattern documented by the MIT-licensed [Sieve project](https://github.com/VedSoni-dev/sieve), but is a small Uouo-specific implementation rather than a copy of its code.
 
 ## Secret hygiene
 
-If any secret was exposed in chat, committed, or reused, rotate it. Never commit `.env`, tokens, cookies, or browser profiles.
+If a secret has ever been pasted into chat, committed, or reused elsewhere, rotate it before production use. Keep `.env`, collector tokens, and browser profiles private. The current shared Railway browser must remain paused; it is not safe to reuse for multiple users. Automatic per-user browser provisioning and in-app onboarding are still required before public multi-user launch.
