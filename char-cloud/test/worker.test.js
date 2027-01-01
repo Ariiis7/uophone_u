@@ -16,6 +16,8 @@ test("health endpoint responds and allows the configured PWA origin", async () =
   }), env);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("access-control-allow-origin"), "https://ariiis7.github.io");
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
   assert.deepEqual(await response.json(), { ok: true, service: "uouo-char-cloud" });
 });
 
