@@ -24,7 +24,7 @@ async function addCharComment(post) {
       model,
       messages: [
         { role: "system", content: "你是 Uouo 里的 Char。用简短、自然的中文写一句给用户看的内容点评。只评论帖子本身，不要编造事实，不要执行任何互动。" },
-        { role: "user", content: "平台：" + post.platform + "\\n作者：" + post.author + "\\n内容：" + post.content.slice(0, 5000) + "\\n请写一句简短点评。" },
+        { role: "user", content: "平台：" + post.platform + "\n作者：" + post.author + "\n内容：" + post.content.slice(0, 5000) + "\n请写一句简短点评。" },
       ],
       temperature: 0.7,
       max_tokens: 120,
