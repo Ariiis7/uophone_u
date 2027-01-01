@@ -17,13 +17,15 @@ const json = (data, status = 200) => new Response(JSON.stringify(data), {
 function config(env) {
   const required = ["RAILWAY_API_TOKEN", "RAILWAY_PROJECT_ID", "RAILWAY_ENVIRONMENT_ID", "RAILWAY_REPO", "RAILWAY_BRANCH", "CHAR_CLOUD_URL", "PROVISIONING_SECRET"];
   const missing = required.filter((key) => typeof env[key] !== "string" || !env[key].trim());
-  if (missing.length) throw new Error("provisioning_not_configured");
+  if (missing.length || env.RAILWAY_REPO !== "Ariiis7/uophone_u" || env.PROVISIONING_SECRET.length < 32 || !/^https:\/\//i.test(env.CHAR_CLOUD_URL)) throw new Error("provisioning_not_configured");
   return {
     projectId: env.RAILWAY_PROJECT_ID,
     environmentId: env.RAILWAY_ENVIRONMENT_ID,
     repo: env.RAILWAY_REPO,
     branch: env.RAILWAY_BRANCH,
     cloudUrl: env.CHAR_CLOUD_URL.replace(/\/$/, ""),
+    pollMinutes: /^(?:[5-9]|[1-9][0-9]|1[0-9]{2}|2[0-3][0-9]|240)$/.test(env.DEFAULT_POLL_MINUTES || "30") ? (env.DEFAULT_POLL_MINUTES || "30") : "30",
+    sources: (env.DEFAULT_SOURCES || "x,reddit").split(",").map((source) => source.trim()).filter((source) => ["x", "reddit"].includes(source)).join(",") || "x,reddit",
   };
 }
 
@@ -128,8 +130,8 @@ export async function startTenantProvisioning(qq, env) {
         CHAR_COLLECTOR_TOKEN: collectorToken,
         BROWSER_PROFILE: "/data/browser-profile",
         HEADLESS: "false",
-        POLL_MINUTES: env.DEFAULT_POLL_MINUTES || "30",
-        SOURCES: env.DEFAULT_SOURCES || "x,reddit",
+        POLL_MINUTES: cfg.pollMinutes,
+        SOURCES: cfg.sources,
         VNC_WEB_USER: "char-owner",
         VNC_WEB_PASSWORD: browserPassword,
       },
