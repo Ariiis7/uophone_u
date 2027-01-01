@@ -385,3 +385,37 @@ test("inbox fails closed when Supabase returns malformed JSON", async () => {
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("provisioning route requires a verified Uouo session", async () => {
+  const response = await worker.fetch(new Request("https://worker.example/api/provisioning/start", {
+    method: "POST",
+  }), env);
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), { ok: false, error: "unauthorized" });
+});
+
+test("provisioning route fails closed until Railway settings are configured", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ ok: true }), { status: 200 });
+  try {
+    const response = await worker.fetch(new Request("https://worker.example/api/provisioning/start", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer account-token",
+        "X-Uouo-QQ": "123456",
+        "X-Uouo-Device": "device-1",
+      },
+    }), env);
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { ok: false, error: "provisioning_not_configured" });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("provisioning status route requires a verified Uouo session", async () => {
+  const response = await worker.fetch(new Request("https://worker.example/api/provisioning/status"), env);
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), { ok: false, error: "unauthorized" });
+});
