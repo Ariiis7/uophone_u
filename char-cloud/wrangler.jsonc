@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "uouo-char-cloud",
+  "name": "uouo-cloud",
   "main": "src/index.js",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
@@ -11,7 +11,7 @@
     {
       "binding": "DB",
       "database_name": "uouo-char",
-      "database_id": "REPLACE_WITH_D1_DATABASE_ID"
+      "database_id": "db19cb7e-8b06-46b6-905a-51f9644f9ea8"
     }
   ],
   "vars": {
