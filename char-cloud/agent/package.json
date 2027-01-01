@@ -1,0 +1,14 @@
+{
+  "name": "uouo-char-browser-agent",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "start": "node runner.js",
+    "check": "node --check runner.js && node --check readers.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "playwright": "^1.57.0"
+  }
+}
