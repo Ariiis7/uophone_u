@@ -1,0 +1,22 @@
+server {
+  listen 8080;
+  server_name _;
+
+  auth_basic "Uouo Char private browser";
+  auth_basic_user_file /data/.web-auth;
+
+  location /websockify {
+    proxy_pass http://127.0.0.1:6081;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_read_timeout 3600s;
+  }
+
+  location / {
+    root /usr/share/novnc;
+    index vnc.html;
+    try_files $uri $uri/ =404;
+  }
+}
