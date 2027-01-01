@@ -30,20 +30,27 @@ async function verifyUouo(request, env) {
   if (!token || !/^[1-9]\d{4,11}$/.test(qq) || !device) return null;
   if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) return null;
 
-  const response = await fetch(env.SUPABASE_URL.replace(/\/$/, "") + "/rest/v1/rpc/uu_check", {
-    method: "POST",
-    headers: {
-      // Match the existing Uouo client: send the publishable key as apikey.
-      // Do not treat a publishable key as a user access token.
-      "apikey": env.SUPABASE_ANON_KEY,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({ p_qq: qq, p_token: token, p_device: device }),
-  });
+  try {
+    const response = await fetch(env.SUPABASE_URL.replace(/\/$/, "") + "/rest/v1/rpc/uu_check", {
+      method: "POST",
+      headers: {
+        // Match the existing Uouo client: send the publishable key as apikey.
+        // Do not treat a publishable key as a user access token.
+        "apikey": env.SUPABASE_ANON_KEY,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ p_qq: qq, p_token: token, p_device: device }),
+      // Do not let a slow identity provider hold a Worker request indefinitely.
+      signal: AbortSignal.timeout(8000),
+    });
 
-  if (!response.ok) return null;
-  const result = await response.json();
-  return result && result.ok === true ? qq : null;
+    if (!response.ok) return null;
+    const result = await response.json();
+    return result && result.ok === true ? qq : null;
+  } catch {
+    // Network failures, timeouts, and invalid JSON must fail closed.
+    return null;
+  }
 }
 
 async function getInbox(request, env) {
