@@ -110,3 +110,69 @@ test("ingest accepts a valid platform URL and stores a bounded item", async () =
   assert.equal(stored[0], "123456");
   assert.equal(stored[4], "useful post");
 });
+
+
+test("inbox verifies the Uouo session before returning that account's items", async () => {
+  const originalFetch = globalThis.fetch;
+  let rpcRequest;
+  let queryValues;
+  globalThis.fetch = async (url, init) => {
+    rpcRequest = { url: String(url), init };
+    return new Response(JSON.stringify({ ok: true }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+  const testEnv = {
+    ...env,
+    DB: {
+      prepare(sql) {
+        assert.match(sql, /WHERE qq = \? ORDER BY created_at DESC LIMIT \?/);
+        return {
+          bind(...values) {
+            queryValues = values;
+            return { all: async () => ({ results: [{ id: 1, content: "hello" }] }) };
+          },
+        };
+      },
+    },
+  };
+  try {
+    const response = await worker.fetch(new Request("https://worker.example/api/inbox?limit=999", {
+      headers: {
+        Authorization: "Bearer account-token",
+        "X-Uouo-QQ": "123456",
+        "X-Uouo-Device": "device-1",
+        Origin: "https://ariiis7.github.io",
+      },
+    }), testEnv);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: true, items: [{ id: 1, content: "hello" }] });
+    assert.equal(rpcRequest.url, "https://example.supabase.co/rest/v1/rpc/uu_check");
+    assert.equal(rpcRequest.init.headers.apikey, "test-publishable-key");
+    assert.deepEqual(JSON.parse(rpcRequest.init.body), {
+      p_qq: "123456", p_token: "account-token", p_device: "device-1",
+    });
+    assert.deepEqual(queryValues, ["123456", 50]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("inbox fails closed when Supabase rejects the Uouo session", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("{}", { status: 401 });
+  try {
+    const response = await worker.fetch(new Request("https://worker.example/api/inbox", {
+      headers: {
+        Authorization: "Bearer invalid-token",
+        "X-Uouo-QQ": "123456",
+        "X-Uouo-Device": "device-1",
+      },
+    }), env);
+    assert.equal(response.status, 401);
+    assert.deepEqual(await response.json(), { ok: false, error: "unauthorized" });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
