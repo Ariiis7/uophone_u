@@ -14,8 +14,9 @@ The browser agent is deliberately separate from the Cloudflare Worker: a Worker 
 
 1. Create a Cloudflare D1 database named `uouo-char`.
 2. Set the database ID in `wrangler.jsonc`.
-3. For a new database, run `npx wrangler d1 execute uouo-char --remote --file=./schema.sql`. For an existing database, also apply `migrations/0002_collector_credentials.sql` before deploying the updated Worker.
-4. Set Worker secrets:
+3. For a new database, run `npx wrangler d1 execute uouo-char --remote --file=./schema.sql`. For an existing database, apply the additive migration before deploying the updated Worker: `npx wrangler d1 execute uouo-char --remote --file=./migrations/0002_collector_credentials.sql`.
+4. Set Worker variables/secrets:
+   - `SUPABASE_URL`: the existing Uouo Supabase project URL.
    - `SUPABASE_ANON_KEY`: the existing Uouo Supabase publishable key (same value used by the PWA as its `apikey` header). Never use a service-role key.
    - Do not configure `CHAR_INGEST_SECRET`; ingestion now uses per-account credentials issued by the Worker.
 5. Keep `ALLOWED_ORIGIN` set to the exact PWA origin and deploy this folder.
