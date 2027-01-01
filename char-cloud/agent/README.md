@@ -1,39 +1,32 @@
-# Char browser agent
+# Char browser agent — one tenant per deployment
 
-This is the cloud reader/forwarder for Uouo. It runs Chromium in a private Railway container and keeps its browser profile on the attached persistent volume. You open the protected noVNC page to sign in to X and Reddit yourself; the agent then reads visible feed posts and forwards them to the existing Uouo Cloud inbox.
+Each deployment of this service is for exactly one Uouo account. Give every account its own Railway service/container, persistent volume, noVNC credentials, browser profile, collector token, and optional AI configuration. Never share a browser profile, token, or AI conversation context between accounts. Do not put a global QQ number or shared ingest secret in Railway.
 
-## Cloud deployment
+## Required Railway variables
 
-The Railway service uses this folder as its root directory and its Dockerfile as the runtime. It needs a persistent volume mounted at `/data`.
+- `CHAR_CLOUD_URL`: `https://uouo-cloud.nyaniii7.workers.dev`
+- `CHAR_COLLECTOR_TOKEN`: token issued while signed in to the matching Uouo account via `POST /api/collector/credential`. It is shown once; store it only in that account's dedicated service Variables.
+- `VNC_WEB_USER`: unique noVNC username for this tenant.
+- `VNC_WEB_PASSWORD`: unique random password, at least 20 characters.
+- `BROWSER_PROFILE`: `/data/browser-profile`
+- `HEADLESS`: `false`
+- `SOURCES`: `x,reddit`
+- `POLL_MINUTES`: conservative interval, default 30.
 
-Set these variables in Railway service Variables (never commit them):
+Optional AI commentary uses `CHAR_AI_ENDPOINT`, `CHAR_AI_API_KEY`, and `CHAR_AI_MODEL`. Configure a separate key/context per tenant if enabled.
 
-- `UOUO_QQ`: the QQ number attached to your Uouo account.
-- `CHAR_INGEST_SECRET`: the exact same ingest secret configured on the Cloudflare Worker.
-- `CHAR_CLOUD_URL`: `https://uouo-cloud.nyaniii7.workers.dev`.
-- `VNC_WEB_USER`: a new username used only for the private browser page.
-- `VNC_WEB_PASSWORD`: a new random password of at least 20 characters. Do not reuse a social, email, or Uouo password.
-- `BROWSER_PROFILE`: `/data/browser-profile`.
-- `HEADLESS`: `false`.
+## Account binding
 
-After the service deploys and its Railway domain is enabled, open `https://YOUR-RAILWAY-DOMAIN/vnc.html?autoconnect=true&resize=remote&path=websockify`. The browser page is protected by HTTP Basic Authentication. Sign in with `VNC_WEB_USER` and `VNC_WEB_PASSWORD`, then use the noVNC connection to access Chromium. Log in to X and Reddit manually inside that Chromium window. The site login cookies remain in the private `/data/browser-profile` volume; they are not sent to Uouo or committed to GitHub.
+The Worker authenticates the Uouo session before issuing a random 256-bit collector token. It stores only the token's SHA-256 hash and binds that hash to the authenticated QQ identity server-side. The collector sends no QQ field. The Worker ignores any caller-supplied QQ and derives the destination from the token mapping. Issuing a replacement token rotates and invalidates the previous token for that account.
 
-## Local development
+## Browser setup
 
-1. Install Node.js 20 or newer.
-2. In this folder run `npm install` and `npx playwright install chromium`.
-3. Copy `.env.example` to `.env`, fill in the required settings, then run `npm start`.
-4. Sign in to X and Reddit normally in the opened Chromium window.
+Open the Railway noVNC page with the tenant's own Basic Auth credentials and log into X/Reddit normally. The persistent profile is stored on that service's private volume. Never copy the profile between tenants. Do not paste social passwords or cookies into chat, GitHub, or service logs.
 
 ## Behaviour and limits
 
-- Read-only: no likes, follows, comments, reposts, posts, DMs, or other account actions.
-- Reads visible feed cards from X home and Reddit home, up to 40 per round.
-- Stops on login walls, CAPTCHA, or human-verification pages. It does not evade rate limits or access controls.
-- Polling defaults to every 30 minutes. Keep the interval conservative and comply with each platform's current terms and account restrictions.
-- Duplicate posts are skipped during one process lifetime; the Cloudflare D1 unique key also upserts repeated posts.
-- Char's one-line comment is optional. To enable it, configure an OpenAI-compatible chat-completions endpoint, key and model. Without these, posts still arrive with no generated comment.
-- The cloud browser endpoint is protected by HTTP Basic Authentication. Keep its credentials private and use a unique long password.
-- Site markup and platform rules can change; browser automation may stop working without notice.
+Read-only visible-feed collection only. No likes, follows, comments, reposts, posts, DMs, CAPTCHA bypass, login-wall bypass, or rate-limit evasion. Collection stops when the platform requires verification. Site markup and platform rules can change; comply with current platform terms and restrictions.
 
-This follows a per-source reader pattern inspired by the MIT-licensed [Sieve project](https://github.com/VedSoni-dev/sieve), but is a small Uouo-specific implementation rather than a copy of its code.
+## Local development
+
+Node.js 20+, `npm install`, `npx playwright install chromium`; set the same per-tenant environment variables and run `npm start`.
