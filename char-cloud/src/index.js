@@ -83,6 +83,18 @@ async function issueCollectorCredential(request, env) {
   });
 }
 
+async function revokeCollectorCredential(request, env) {
+  const qq = await verifyUouo(request, env);
+  if (!qq) return json({ ok: false, error: "unauthorized" }, 401);
+  if (!env.DB) return json({ ok: false, error: "storage_unavailable" }, 503);
+
+  await env.DB.prepare(
+    "DELETE FROM collector_credentials WHERE qq = ?"
+  ).bind(qq).run();
+
+  return json({ ok: true, revoked: true });
+}
+
 async function getInbox(request, env) {
   const qq = await verifyUouo(request, env);
   if (!qq) return json({ ok: false, error: "unauthorized" }, 401);
@@ -172,6 +184,11 @@ async function route(request, env) {
     }
     if (request.method === "POST" && url.pathname === "/api/collector/credential") {
       const response = await issueCollectorCredential(request, env);
+      const payload = await response.json();
+      return json(payload, response.status, headers);
+    }
+    if (request.method === "POST" && url.pathname === "/api/collector/revoke") {
+      const response = await revokeCollectorCredential(request, env);
       const payload = await response.json();
       return json(payload, response.status, headers);
     }
