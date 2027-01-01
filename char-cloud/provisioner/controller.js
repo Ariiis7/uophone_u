@@ -6,6 +6,7 @@ import {
   createTenantDomain,
   deployTenantService,
   getTenantServiceInstance,
+  findTenantServiceByName,
 } from "./railway.js";
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
@@ -84,7 +85,7 @@ export async function startTenantProvisioning(qq, env) {
   if (row?.state === "provisioning") return json({ ok: true, state: "provisioning", message: "Provisioning is already running." }, 202);
 
   const lock = await env.DB.prepare(
-    "UPDATE char_provisioning SET state = 'provisioning', last_error = NULL, updated_at = datetime('now') WHERE qq = ? AND state IN ('requested', 'failed')",
+    "UPDATE char_provisioning SET state = 'provisioning', last_error = NULL, updated_at = datetime('now') WHERE qq = ? AND (state IN ('requested', 'failed') OR (state = 'provisioning' AND updated_at < datetime('now', '-10 minutes')))",
   ).bind(qq).run();
   if (!lock?.meta?.changes) {
     const current = await readState(env.DB, qq);
@@ -95,7 +96,8 @@ export async function startTenantProvisioning(qq, env) {
   try {
     const name = "char-" + (await hash(qq)).slice(0, 12);
     if (!current.service_id) {
-      const service = await createTenantService(env, {
+      const existingService = await findTenantServiceByName(env, { projectId: cfg.projectId, name });
+      const service = existingService || await createTenantService(env, {
         projectId: cfg.projectId, name, repo: cfg.repo, branch: cfg.branch, environmentId: cfg.environmentId,
       });
       await saveState(env.DB, qq, { service_id: service.id });
