@@ -37,7 +37,12 @@ The collector must send `Authorization: Bearer <CHAR_INGEST_SECRET>` to `POST /a
 
 ## Platform access status (2027-01-01)
 
-- X's official API is pay-per-use. Current published pricing lists Post reads at USD $0.005 per resource. Set a spending limit before enabling it.
-- Reddit's Data API terms require use of approved access information (such as OAuth tokens), prohibit bypassing access controls, and restrict using Reddit content for AI training without rightsholder permission. Use only an access method and use case Reddit permits; do not scrape pages or evade controls.
+- **X:** The official Recent Search API can read Posts from the last 7 days. It requires an approved developer app and Bearer Token. X currently charges USD $0.005 per Post read, so configure a strict spending limit before enabling collection. See the [Recent Search docs](https://docs.x.com/x-api/posts/search/introduction) and [pricing](https://docs.x.com/x-api/getting-started/pricing).
+- **Reddit:** Do not assume a new external Data API app can be created. Reddit closed new public Data API access requests on October 31, 2026; it begins removing access for unregistered apps on January 12, 2027, and says remaining public API access ends in March 2027. Existing apps need to be registered and follow Reddit's migration instructions. New external Data API access requires explicit approval; Devvit is primarily for apps hosted inside Reddit and is not a drop-in API credential for an external Cloudflare service. See [Reddit's app registration notice](https://developers.reddit.com/app-registration), [migration FAQ](https://developers.reddit.com/docs/guides/faq), and [access policy](https://support.reddithelp.com/hc/en-us/articles/14945211791892-Developer-Platform-Accessing-Reddit-Data).
+- **AI commentary:** No post content is sent to an AI provider until an approved provider and its credentials are explicitly configured. Do not use platform content for model training or any other use prohibited by the source platform's terms.
 
-The scheduled collector remains off until valid platform credentials/approval and an AI summarization provider are configured.
+The scheduled collector remains off until permitted platform access, the user's source/query choices, and an AI summarization provider are configured. Never scrape pages, bypass access controls, or work around platform restrictions.
+
+## Secret hygiene
+
+The collector secret must be a unique, randomly generated value of at least 32 bytes, stored only as a Cloudflare Worker secret. If a secret has ever been pasted into chat, committed, or reused elsewhere, rotate it in Cloudflare before production use. Never copy it into the PWA or repository.
