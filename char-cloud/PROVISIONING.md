@@ -2,7 +2,7 @@
 
 ## Status
 
-**Partially implemented — adapter only.** `provisioner/railway.js` now contains a tested, server-side Railway GraphQL adapter for creating a service, attaching a volume, applying service-scoped variables, and updating service settings. It is not yet an authenticated tenant control plane: browser service orchestration, idempotency persistence, secure social-login onboarding, health verification, and automatic teardown are not live. The adapter is deliberately not exposed through the public PWA. Do not advertise the current release as automatic multi-user provisioning.
+**Implemented control-plane foundation; live rollout still blocked on configuration and validation.** `provisioner/railway.js` provides Railway GraphQL operations and `provisioner/controller.js` implements account-authenticated per-tenant provisioning, D1 resource ownership, a separate Railway service/volume, isolated variables, Railway domain creation, deployment trigger, and retry from persisted resource IDs. Worker routes are `POST /api/provisioning/start` and `GET /api/provisioning/status`. The PWA now has an onboarding entry point. This has not yet been run against a live Railway workspace or production Worker; do not advertise it as production-ready until migrations, secrets, and end-to-end checks are complete.
 
 ## Required topology
 
@@ -20,7 +20,7 @@ The existing `char-browser-agent` is a development instance and must not be adop
 
 ## Control-plane responsibilities
 
-A future provisioner must run as a separate trusted control plane. It must not run inside the public PWA and must not accept a tenant ID/QQ as proof of identity.
+The provisioner runs inside the trusted Cloudflare Worker, never in the public PWA. It does not accept a tenant ID/QQ as proof of identity; it derives the account only from the verified Uouo session.
 
 1. Verify the caller's current Uouo session with the same server-side identity check used by the inbox.
 2. Resolve the tenant identity from that verified session only.
@@ -50,7 +50,7 @@ Use explicit states: `requested`, `provisioning`, `awaiting_social_login`, `read
 
 The provisioner needs a dedicated Railway workspace token with the narrowest available scope. It must be stored only as a server-side secret in the control plane, never in Git, the PWA, a browser agent, D1, logs, or chat. Prefer a separate Railway project/workspace for production tenants rather than mixing tenant resources with the development browser.
 
-The Railway public API is GraphQL at `https://backboard.railway.com/graphql/v2`. The adapter uses documented `serviceCreate`, `volumeCreate`, `variableCollectionUpsert`, and `serviceInstanceUpdate` operations. It checks GraphQL errors even when HTTP returns 200, scopes variable writes to one service, uses `skipDeploys: true`, and never sets `replace: true`. The repository contains the API adapter but not yet the authenticated orchestration controller or a Railway API token. Do not substitute a global QQ or shared browser service for this missing control plane.
+The Railway public API is GraphQL at `https://backboard.railway.com/graphql/v2`. The adapter uses `serviceCreate`, `volumeCreate`, `variableCollectionUpsert`, `serviceInstanceUpdate`, `serviceDomainCreate`, `serviceInstanceDeployV2`, and `serviceInstance` status queries. It checks GraphQL errors even when HTTP returns 200, scopes variable writes to one service, uses `skipDeploys: true`, and never sets `replace: true`. Railway documents its API endpoint, token scope, service, volume, variable, domain and deployment operations in its [Public API](https://docs.railway.com/integrations/api), [Manage Services](https://docs.railway.com/integrations/api/manage-services), [Manage Volumes](https://docs.railway.com/integrations/api/manage-volumes), [Manage Variables](https://docs.railway.com/integrations/api/manage-variables), and [Manage Domains](https://docs.railway.com/integrations/api/manage-domains) guides. A token and target project configuration must be entered as Worker secrets/variables before any live resource is created.
 
 ## Minimum acceptance tests
 
@@ -64,7 +64,7 @@ The Railway public API is GraphQL at `https://backboard.railway.com/graphql/v2`.
 
 ## Current user-facing boundary
 
-Until the control plane and these tests exist, the UI must describe credential generation as a preparation step only. Manual one-service-per-account deployment is not an automatic onboarding flow.
+The PWA onboarding calls the Worker provisioning route and displays the protected browser URL and credentials to the authenticated owner. The user signs in to X/Reddit directly in that browser; Uouo never receives those passwords. Live Railway provisioning, login, collection, and cross-account isolation still require end-to-end validation.
 
 
 ## Adapter implementation boundary
@@ -77,3 +77,19 @@ Official API references:
 - [Manage Services](https://docs.railway.com/integrations/api/manage-services)
 - [Manage Volumes](https://docs.railway.com/integrations/api/manage-volumes)
 - [Manage Variables](https://docs.railway.com/integrations/api/manage-variables)
+
+
+## Worker configuration required for live provisioning
+
+Apply migrations \`0002_collector_credentials.sql\` and \`0003_char_provisioning.sql\` to the existing D1 database, then set these values on the Cloudflare Worker (never in Git or the PWA):
+
+- Secret \`RAILWAY_API_TOKEN\` (prefer a workspace token scoped only to the dedicated production workspace).
+- Variables \`RAILWAY_PROJECT_ID\`, \`RAILWAY_ENVIRONMENT_ID\`, \`RAILWAY_REPO\`, \`RAILWAY_BRANCH\`, and \`CHAR_CLOUD_URL\`.
+- Secret \`PROVISIONING_SECRET\` (a high-entropy random value; keep stable or existing browser passwords will change).
+- Optional \`DEFAULT_POLL_MINUTES\` and \`DEFAULT_SOURCES\`.
+
+The branch configured as \`RAILWAY_BRANCH\` must contain the reviewed agent Dockerfile and be available to Railway's connected GitHub integration. Do not use the existing shared development browser service. The controller derives a per-account browser password using HMAC, stores only per-account resource IDs in D1, and never returns Railway credentials. The browser password is shown to the authenticated owner by the onboarding route; treat it as sensitive.
+
+## Current lifecycle implementation limits
+
+The controller persists service and volume IDs after each successful create, resumes failed jobs using those IDs, rotates the collector token on a retry, and never deletes volumes automatically. It does not yet implement user-initiated suspension/deprovisioning, service/domain cleanup, a browser health probe, stale-lock recovery, rate limiting/quotas, or reliable reconciliation if Railway creates a resource but the API response is lost before its ID is written to D1. These are launch blockers, not optional polish.
