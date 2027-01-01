@@ -5,6 +5,9 @@ import {
   createTenantService,
   createTenantVolume,
   setTenantServiceVariables,
+  createTenantDomain,
+  deployTenantService,
+  getTenantServiceInstance,
 } from "./railway.js";
 
 const env = { RAILWAY_API_TOKEN: "test-token" };
@@ -89,4 +92,46 @@ test("service variable validation rejects malformed names and values", async () 
     projectId: "p1", serviceId: "s1", environmentId: "e1",
     variables: { "bad-name": "x" },
   }), /valid environment variable names/);
+});
+
+test("domain creation targets the browser's protected web port", async () => {
+  let sent;
+  const result = await createTenantDomain(env, {
+    serviceId: "s1", environmentId: "e1", targetPort: 8080,
+  }, async (_url, init) => {
+    sent = JSON.parse(init.body);
+    return new Response(JSON.stringify({ data: { serviceDomainCreate: { id: "d1", domain: "private-browser.up.railway.app" } } }));
+  });
+  assert.deepEqual(result, { id: "d1", domain: "private-browser.up.railway.app" });
+  assert.deepEqual(sent.variables.input, { serviceId: "s1", environmentId: "e1", targetPort: 8080 });
+});
+
+test("domain creation rejects an invalid port before calling Railway", async () => {
+  await assert.rejects(createTenantDomain(env, {
+    serviceId: "s1", environmentId: "e1", targetPort: 70000,
+  }), /valid TCP port/);
+});
+
+test("deployment operation returns Railway deployment ID", async () => {
+  const result = await deployTenantService(env, {
+    serviceId: "s1", environmentId: "e1",
+  }, async (_url, init) => {
+    const sent = JSON.parse(init.body);
+    assert.equal(sent.variables.serviceId, "s1");
+    return new Response(JSON.stringify({ data: { serviceInstanceDeployV2: "dep1" } }));
+  });
+  assert.deepEqual(result, { deploymentId: "dep1" });
+});
+
+test("service instance health lookup returns deployment state", async () => {
+  const result = await getTenantServiceInstance(env, {
+    serviceId: "s1", environmentId: "e1",
+  }, async (_url, init) => {
+    const sent = JSON.parse(init.body);
+    assert.match(sent.query, /serviceInstance/);
+    return new Response(JSON.stringify({ data: { serviceInstance: {
+      id: "i1", serviceName: "char-tenant", latestDeployment: { id: "dep1", status: "SUCCESS" },
+    } } }));
+  });
+  assert.equal(result.latestDeployment.status, "SUCCESS");
 });
