@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
+// Keep the shipped asset byte-for-byte aligned with the maintained client source.
 test("published Worker client matches the maintained client source", async () => {
   const source = await readFile(new URL("../client.js", import.meta.url), "utf8");
   const published = await readFile(new URL("../public/client.js", import.meta.url), "utf8");
