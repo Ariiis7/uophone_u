@@ -33,12 +33,12 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 sleep 2
-if [ -n "${UOUO_QQ:-}" ] && [ -n "${CHAR_INGEST_SECRET:-}" ] && [ -n "${CHAR_CLOUD_URL:-}" ]; then
+if [ -n "${CHAR_COLLECTOR_TOKEN:-}" ] && [ -n "${CHAR_CLOUD_URL:-}" ]; then
   echo "Starting Char read-only collector."
   node /app/runner.js &
   AGENT_PID=$!
   wait "$AGENT_PID"
 else
-  echo "Private browser is ready. Collector is paused until UOUO_QQ and CHAR_INGEST_SECRET are configured."
+  echo "Private browser is ready. Collector is paused until this tenant CHAR_COLLECTOR_TOKEN is configured."
   wait "$NGINX_PID"
 fi

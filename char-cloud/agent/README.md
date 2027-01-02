@@ -1,6 +1,6 @@
 # Char browser agent
 
-This is the cloud reader/forwarder for Uouo. It runs Chromium in a private Railway container and keeps its browser profile on the attached persistent volume. You open the protected noVNC page to sign in to X and Reddit yourself; the agent then reads visible feed posts and forwards them to the existing Uouo Cloud inbox.
+This is the cloud reader/forwarder for Uouo. Each deployment must serve exactly one Uouo account and use its own Railway service/container, persistent volume, browser profile, noVNC credentials, and collector token. The agent reads visible feed posts from that account's X and Reddit sessions and forwards them to the matching Uouo inbox. Never share a profile, token, or AI configuration between accounts.
 
 ## Cloud deployment
 
@@ -8,15 +8,18 @@ The Railway service uses this folder as its root directory and its Dockerfile as
 
 Set these variables in Railway service Variables (never commit them):
 
-- `UOUO_QQ`: the QQ number attached to your Uouo account.
-- `CHAR_INGEST_SECRET`: the exact same ingest secret configured on the Cloudflare Worker.
-- `CHAR_CLOUD_URL`: `https://uouo-cloud.nyaniii7.workers.dev`.
+- `CHAR_COLLECTOR_TOKEN`: one-time token issued by `POST /api/collector/credential` while signed in to the matching Uouo account. Store it only in that account's dedicated Railway service Variables.
+- `CHAR_CLOUD_URL`: `https://uouo-cloud.nyaniiia7.workers.dev`.
 - `VNC_WEB_USER`: a new username used only for the private browser page.
 - `VNC_WEB_PASSWORD`: a new random password of at least 20 characters. Do not reuse a social, email, or Uouo password.
 - `BROWSER_PROFILE`: `/data/browser-profile`.
 - `HEADLESS`: `false`.
 
-After the service deploys and its Railway domain is enabled, open `https://YOUR-RAILWAY-DOMAIN/vnc.html?autoconnect=true&resize=remote&path=websockify`. The browser page is protected by HTTP Basic Authentication. Sign in with `VNC_WEB_USER` and `VNC_WEB_PASSWORD`, then use the noVNC connection to access Chromium. Log in to X and Reddit manually inside that Chromium window. The site login cookies remain in the private `/data/browser-profile` volume; they are not sent to Uouo or committed to GitHub.
+After the service deploys and its Railway domain is enabled, open `https://YOUR-RAILWAY-DOMAIN/vnc.html?autoconnect=true&resize=remote&path=websockify`. The browser page is protected by HTTP Basic Authentication. Sign in with `VNC_WEB_USER` and `VNC_WEB_PASSWORD`, then use the noVNC connection to access Chromium. Log in to X and Reddit manually inside that Chromium window. The site login cookies remain in the private `/data/browser-profile` volume; they are not sent to Uouo or committed to GitHub. Never reuse or copy this volume for another Uouo account.
+
+## Account isolation
+
+The Worker stores only the SHA-256 hash of each collector token and binds it to the QQ identity verified through the existing Uouo session. The agent sends no QQ field; the Worker determines the destination from the token. Issuing a replacement token invalidates the previous token for that account. The single shared Railway browser currently deployed for development must remain paused and must not be used as a public multi-user collector.
 
 ## Local development
 

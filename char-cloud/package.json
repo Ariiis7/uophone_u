@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "node --check client.js && node --check public/client.js && node --check agent/runner.js && node --check agent/readers.js && node --test"
+    "test": "node --check src/index.js && node --check client.js && node --check public/client.js && node --check agent/runner.js && node --check agent/readers.js && node --check provisioner/railway.js && node --check provisioner/controller.js && node --test"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"

@@ -1,3 +1,5 @@
+import { startTenantProvisioning, getTenantProvisioning } from "../provisioner/controller.js";
+
 const json = (data, status = 200, headers = {}) =>
   new Response(JSON.stringify(data), {
     status,
@@ -21,7 +23,7 @@ function cors(request, env) {
   };
 }
 
-async function verifyUouo(request, env) {
+export async function verifyUouo(request, env) {
   const auth = request.headers.get("Authorization") || "";
   const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
   const qq = request.headers.get("X-Uouo-QQ") || "";
@@ -53,6 +55,48 @@ async function verifyUouo(request, env) {
   }
 }
 
+
+async function sha256Hex(value) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function newCredential() {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return "uuc_" + Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function issueCollectorCredential(request, env) {
+  const qq = await verifyUouo(request, env);
+  if (!qq) return json({ ok: false, error: "unauthorized" }, 401);
+  if (!env.DB) return json({ ok: false, error: "storage_unavailable" }, 503);
+
+  const token = newCredential();
+  const tokenHash = await sha256Hex(token);
+  // One active credential per Uouo account. Re-issuing rotates and revokes the old token.
+  await env.DB.prepare(
+    "INSERT INTO collector_credentials (token_hash, qq, created_at) VALUES (?, ?, datetime('now')) ON CONFLICT(qq) DO UPDATE SET token_hash=excluded.token_hash, created_at=excluded.created_at"
+  ).bind(tokenHash, qq).run();
+
+  return json({
+    ok: true,
+    collector_token: token,
+    warning: "请只在该用户自己的云端采集器密钥配置中保存；不要分享或提交到代码仓库。",
+  });
+}
+
+async function revokeCollectorCredential(request, env) {
+  const qq = await verifyUouo(request, env);
+  if (!qq) return json({ ok: false, error: "unauthorized" }, 401);
+  if (!env.DB) return json({ ok: false, error: "storage_unavailable" }, 503);
+
+  await env.DB.prepare(
+    "DELETE FROM collector_credentials WHERE qq = ?"
+  ).bind(qq).run();
+
+  return json({ ok: true, revoked: true });
+}
+
 async function getInbox(request, env) {
   const qq = await verifyUouo(request, env);
   if (!qq) return json({ ok: false, error: "unauthorized" }, 401);
@@ -67,9 +111,19 @@ async function getInbox(request, env) {
 }
 
 async function ingest(request, env) {
-  const secret = env.CHAR_INGEST_SECRET;
   const auth = request.headers.get("Authorization") || "";
-  if (!secret || auth !== "Bearer " + secret) return json({ ok: false, error: "unauthorized" }, 401);
+  const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+  if (!/^uuc_[a-f0-9]{64}$/.test(token) || !env.DB) {
+    return json({ ok: false, error: "unauthorized" }, 401);
+  }
+
+  const tokenHash = await sha256Hex(token);
+  const credential = await env.DB.prepare(
+    "SELECT qq FROM collector_credentials WHERE token_hash = ? LIMIT 1"
+  ).bind(tokenHash).first();
+  if (!credential || !/^[1-9]\d{4,11}$/.test(String(credential.qq || ""))) {
+    return json({ ok: false, error: "unauthorized" }, 401);
+  }
 
   const declaredLength = Number(request.headers.get("Content-Length") || 0);
   if (declaredLength > 65536) return json({ ok: false, error: "payload_too_large" }, 413);
@@ -86,7 +140,8 @@ async function ingest(request, env) {
     return json({ ok: false, error: "invalid_item" }, 400);
   }
 
-  const qq = String(body.qq || "");
+  // Never trust a QQ supplied by the collector; derive it from the server-side credential.
+  const qq = String(credential.qq);
   const platform = String(body.platform || "");
   const externalId = String(body.external_id || "").slice(0, 256);
   const content = String(body.content || "").trim().slice(0, 12000);
@@ -124,8 +179,32 @@ async function route(request, env) {
     if (request.method === "GET" && url.pathname === "/health") {
       return json({ ok: true, service: "uouo-char-cloud" }, 200, headers);
     }
+    if (request.method === "POST" && url.pathname === "/api/provisioning/start") {
+      const qq = await verifyUouo(request, env);
+      if (!qq) return json({ ok: false, error: "unauthorized" }, 401, headers);
+      const response = await startTenantProvisioning(qq, env);
+      const payload = await response.json();
+      return json(payload, response.status, headers);
+    }
+    if (request.method === "GET" && url.pathname === "/api/provisioning/status") {
+      const qq = await verifyUouo(request, env);
+      if (!qq) return json({ ok: false, error: "unauthorized" }, 401, headers);
+      const response = await getTenantProvisioning(qq, env);
+      const payload = await response.json();
+      return json(payload, response.status, headers);
+    }
     if (request.method === "GET" && url.pathname === "/api/inbox") {
       const response = await getInbox(request, env);
+      const payload = await response.json();
+      return json(payload, response.status, headers);
+    }
+    if (request.method === "POST" && url.pathname === "/api/collector/credential") {
+      const response = await issueCollectorCredential(request, env);
+      const payload = await response.json();
+      return json(payload, response.status, headers);
+    }
+    if (request.method === "POST" && url.pathname === "/api/collector/revoke") {
+      const response = await revokeCollectorCredential(request, env);
       const payload = await response.json();
       return json(payload, response.status, headers);
     }

@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - char-cloud-bootstrap
+      - char-cloud-multitenant
     paths:
       - "char-cloud/**"
       - ".github/workflows/char-cloud-tests.yml"
@@ -11,6 +12,7 @@ on:
     paths:
       - "char-cloud/**"
       - ".github/workflows/char-cloud-tests.yml"
+  workflow_dispatch:
 
 jobs:
   test:
