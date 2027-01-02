@@ -6,7 +6,7 @@
   if (window.__uouoCharInboxLoaded) return;
   window.__uouoCharInboxLoaded = true;
 
-  var API = 'https://uouo-cloud.nyaniii7.workers.dev';
+  var API = 'https://uouo-cloud.nyaniiia7.workers.dev';
   var button, panel, list, status, busy = false, credentialBusy = false, provisionBusy = false;
 
   function local(key) {
