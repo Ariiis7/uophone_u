@@ -1,0 +1,26 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "uouo-cloud",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "triggers": {
+    "crons": [
+      "*/30 * * * *"
+    ]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "uouo-char",
+      "database_id": "db19cb7e-8b06-46b6-905a-51f9644f9ea8"
+    }
+  ],
+  "vars": {
+    "SUPABASE_URL": "https://bvrqoxuqcahfgtgscngi.supabase.co",
+    "ALLOWED_ORIGIN": "https://ariiis7.github.io"
+  },
+  "assets": {
+    "directory": "./public"
+  }
+}

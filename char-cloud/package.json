@@ -1,0 +1,14 @@
+{
+  "name": "uouo-char-cloud",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node --check client.js && node --check public/client.js && node --check agent/runner.js && node --check agent/readers.js && node --test"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  },
+  "type": "module"
+}
