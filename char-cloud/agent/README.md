@@ -9,7 +9,7 @@ The Railway service uses this folder as its root directory and its Dockerfile as
 Set these variables in Railway service Variables (never commit them):
 
 - `CHAR_COLLECTOR_TOKEN`: one-time token issued by `POST /api/collector/credential` while signed in to the matching Uouo account. Store it only in that account's dedicated Railway service Variables.
-- `CHAR_CLOUD_URL`: `https://uouo-cloud.nyaniii7.workers.dev`.
+- `CHAR_CLOUD_URL`: `https://uouo-cloud.nyaniiia7.workers.dev`.
 - `VNC_WEB_USER`: a new username used only for the private browser page.
 - `VNC_WEB_PASSWORD`: a new random password of at least 20 characters. Do not reuse a social, email, or Uouo password.
 - `BROWSER_PROFILE`: `/data/browser-profile`.
